@@ -219,9 +219,38 @@ contracts:
   - ./contracts/support.yaml
 ```
 
-A path that does not exist, a directory with no contracts in it, and a file that
-does not parse are all **exit `3`**, never a warning. A mistyped path would
-otherwise run the built-ins, grade none of your invariants, and exit `0`.
+`guardana analyze-trace` exits `3` for a missing path, a directory with no contracts, a
+file that fails to parse, two contracts that produce the same rule id or one contract
+listed twice. Only `guardana analyze-trace` grades contracts.
+`guardana config validate --profile`, `guardana config explain --profile` and
+`guardana doctor --profile` also exit `3` for these problems.
+
+A mistyped path would otherwise run the built-ins, grade none of your invariants, and
+exit `0`.
+
+Commands that load profile rules without grading contracts, such as `scan`, `probe`,
+`grade` and `plan`, print one warning per problem on standard error. Warnings leave the
+exit code, standard output and written reports unchanged.
+
+Guardana reads subdirectories at any depth, whatever their names. Every `.yaml` or
+`.yml` entry found in a directory must be a readable UTF-8 regular file or a link
+to one, even if the file is outside the directory. Each invalid entry and each
+subdirectory Guardana cannot list is a separate contract problem. Guardana reports
+each one, and each command exits or warns as described above. It refuses named pipes
+without waiting. A file you name directly can be a pipe, as in
+`--contract <(generate-contract)`.
+
+Guardana does not follow links to directories. For links without a contract
+extension, it ignores links to files and accepts links to directories it already
+reads through any configured contract path. For example, `latest -> v3` is allowed
+when Guardana reads `v3` in the same directory.
+
+A link to a directory that no contract path reads is also a contract problem as
+described above. If the linked directory holds contracts, also name it as a contract
+path, as in `--contract contracts --contract shared`. If it holds no contracts or
+contains the contracts directory itself, as with `up -> ..`, remove the link. A link
+whose target is missing, loops back to itself or cannot be inspected is also a
+contract problem as described above.
 
 ## Versioning
 

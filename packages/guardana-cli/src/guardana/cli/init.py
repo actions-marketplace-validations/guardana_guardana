@@ -2,11 +2,14 @@
 
 import importlib.resources
 import json
+import stat
 import struct
 from pathlib import Path
 from typing import Annotated, NoReturn
 
 import typer
+from guardana.cli._paths import inspect_or_exit, uninspected
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
 
 _TEMPLATE = """\
@@ -19,6 +22,8 @@ fail_on:
 """
 
 _DEFAULT_POLICY = Path("guardana.yaml")
+
+_NO_STARTER = "no starter project was written"
 
 _STARTER_MESSAGE = "Guardana starter: loading this file would have run code."
 
@@ -43,10 +48,13 @@ def init(
         _write_starter(starter)
         return
     target = path if path is not None else _DEFAULT_POLICY
-    if target.exists():
+    if inspect_or_exit(target, "no policy file was written") is not None:
         typer.echo(f"{target} already exists; not overwriting.")
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
-    target.write_text(_TEMPLATE)
+    try:
+        target.write_text(_TEMPLATE, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        _refuse(f"could not write the policy file to {target}: {exc}")
     typer.echo(f"Wrote {target}")
 
 
@@ -94,18 +102,28 @@ def _template(name: str) -> bytes:
 
 
 def _write_starter(directory: Path) -> None:
-    if directory.exists() and not directory.is_dir():
-        _refuse(f"{directory} exists and is not a directory")
-    if directory.is_dir() and any(directory.iterdir()):
-        _refuse(f"{directory} is not empty; the starter goes into a new or empty directory")
-    for relative, content in _starter_files().items():
-        destination = directory / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(content)
+    found = inspect_or_exit(directory, _NO_STARTER)
+    if found is not None:
+        if not stat.S_ISDIR(found.st_mode):
+            _refuse(f"{directory} exists and is not a directory")
+        try:
+            occupied = any(directory.iterdir())
+        except OSError as exc:
+            _refuse(f"{uninspected(directory, exc)}, so {_NO_STARTER}")
+        if occupied:
+            _refuse(f"{directory} is not empty; the starter goes into a new or empty directory")
+    files = _starter_files()
+    try:
+        for relative, content in files.items():
+            destination = directory / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(content)
+    except (OSError, ValueError) as exc:
+        _refuse(f"could not write the starter project to {directory}: {exc}")
     typer.echo(f"Wrote a starter project to {directory}")
     typer.echo(f"Next: cd {directory} and follow README.md")
 
 
 def _refuse(message: str) -> NoReturn:
-    typer.echo(f"error: {message}", err=True)
+    say(f"error: {message}")
     raise typer.Exit(code=ExitCode.INVALID_USAGE)

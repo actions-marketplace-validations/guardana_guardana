@@ -18,7 +18,7 @@ guardana baseline update .                  # drop waivers for findings that are
 ## The file
 
 ```yaml
-version: 2
+version: 3
 waivers:
   - fingerprint: 705c242957abe403
     rule: guardana.supply_chain.insecure_transport
@@ -66,11 +66,9 @@ expired: 705c2429 (guardana.supply_chain.insecure_transport) lapsed on
   2026-07-01 — it no longer waives anything
 ```
 
-Since 0.7.1 `guardana scan --baseline` says the same thing, and names any waiver
-still carrying the generated placeholder. `verify` is the command nobody runs in a
-pipeline, so the two facts a red build most needs — *this lapsed* and *nobody ever
-wrote a reason for this* — were only ever available to somebody who already
-suspected them.
+`guardana scan --baseline` says the same thing, and names any waiver
+still carrying the generated placeholder, so both facts are visible in CI output
+without running `verify` separately.
 
 ## Written only from a complete scan
 
@@ -84,7 +82,7 @@ looking complete; for `update`, it would delete every waiver as "fixed".
 
 ## `update` only removes, and only on a complete scan
 
-It drops waivers for findings confirmed absent and **never adds new ones**; on a path run, a waiver whose rule did not run, whose file exists but the run does not list, or whose directory is missing is retained and listed as `kept: … unknown`. On a `--target` run, a waiver is removed as fixed when its rule runs, its finding is absent, and either the target lists its file, the target lists no files, or the waiver has no location. It is kept as `kept: … unknown` only when it names no rule, its rule did not run, or the run did not list its file. The removal condition for a file no longer in the scanned tree applies only to path runs.
+It drops waivers for findings confirmed absent and **never adds new ones**. On a path run, it lists a waiver as `kept: … unknown` if its rule did not run, its file exists but the run does not list it, or its directory is missing. On either kind of run, it preserves the waiver with its reason and approver and lists it as `kept: … unknown` if its rule reported its file as unverified, meaning the rule could not reach a verdict on that file. The same applies to a waiver with no location if its rule reported any file as unverified. Otherwise, on a `--target` run, it removes a waiver as fixed if its rule runs, its finding is absent, and the target lists its file, lists no files, or the waiver has no location. It reports `kept: … unknown` if the waiver names no rule, its rule did not run, or the run did not list its file. Only path runs remove waivers because their files were deleted.
 On a path run where the rule ran, a waiver whose file no longer exists under the scanned path and whose directory still does is removed and listed as `removed: <fingerprint> (<rule>) — <location> is no longer in the scanned tree`.
 Accepting a risk is a decision somebody makes; `create` is where that happens.
 An update that quietly widened a baseline would be the same failure as a gate that
@@ -93,8 +91,7 @@ weakens itself.
 It also **refuses to touch the file** when the scan behind it was incomplete — a
 rule that errored, a run cut short, a run that verified nothing. The command decides a
 finding is fixed by not seeing it, and a check that did not run produces exactly
-that absence. Until 0.7.1 one broken rule deleted the waiver, the reason and the
-approver, printed "is fixed", and exited `0`.
+that absence. A broken rule preserves the waiver, its reason, and its approver.
 
 `create` and `update` write the file whole, through a temporary file and a rename, so a
 write that fails part-way leaves the approved baseline as it was and exits `3`. `create`
@@ -109,19 +106,32 @@ long:
 ```yaml
 waivers:
   - fingerprint: 705c242957abe403
-    expries: 2026-01-01      # refused since 0.21.0
+    expries: 2026-01-01      # refused
 ```
 
 Read around, that waiver has no expiry and never lapses, `verify` reports it "still
 active", and the finding stays waived indefinitely. It is the one mistake this file
-is least able to survive, and until 0.21.0 it was the one mistake this file did not
-catch — while the parser beside it already refused an unreadable *date* for exactly
-that reason.
+is least able to survive, and the parser refuses it for the same reason it
+refuses an unreadable *date*.
 
 ## Versions
 
 Version 1 baselines still load — their waivers have no expiry and are reported as
-such, and a file without `version` is read as version 1. A file from a *newer* version
+such, and a file without `version` is read as version 1. Version 3 fingerprints a file
+path with `/` on every platform (version 2 added the approver and the expiry).
+A version-1 or version-2 waiver written on Windows, whose location has `\` and no
+`/`, or that has no location, still waives the finding whose path spelled with `\` gives its fingerprint,
+and `guardana baseline update` rewrites it with the finding's current fingerprint
+and location, keeping the reason, approver and expiry. A file holding such a waiver
+that `update` cannot rewrite, for example because its rule did not run, keeps its
+version. When a rewritten waiver lands on a finding another active waiver in the file
+already waives, `update` removes it and says so, and the other waiver stays.
+A baseline does not record which platform wrote it, so on Linux or macOS a version-1
+or version-2 waiver for a file named with `\` and no `/`, such as `foo\bar.pkl`, is
+read the same way; while a finding carries the waiver's own fingerprint nothing
+else matches it; while none does it can waive the same rule's same evidence at
+`foo/bar.pkl`, and `update` removes it once the file is fixed.
+A file from a *newer* version
 is refused rather than read optimistically: honouring waivers whose conditions this
 build cannot evaluate is the fail-open the strictness exists to prevent. A `version`
 that is not a whole number (`true`, `"2"`, `2.0`) is refused as `version must be an

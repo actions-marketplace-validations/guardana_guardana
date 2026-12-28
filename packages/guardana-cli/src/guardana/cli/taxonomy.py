@@ -26,6 +26,7 @@ from guardana.cli._plugins import (
     warn_about_load_errors,
 )
 from guardana.cli._profile import resolve_profile
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.entrypoints import TAXONOMY_GROUP
 from guardana.core.registry import Registry
@@ -37,6 +38,7 @@ from guardana.core.taxonomy import (
     correspondents,
     known_refs,
     resolve,
+    withdrawal,
 )
 
 _INVALID_USAGE = 3
@@ -123,9 +125,20 @@ def _catalogs_as_json() -> list[dict[str, object]]:
             "version": c.version,
             "source": c.source,
             "published": c.published,
+            "upstream": (
+                {"file": c.upstream.file, "sha256": c.upstream.sha256, "format": c.upstream.format}
+                if c.upstream
+                else None
+            ),
             "digest": c.digest,
             "entries": [
-                {"reference": r.reference, "id": r.id, "rank": r.rank, "title": r.title}
+                {
+                    "reference": r.reference,
+                    "id": r.id,
+                    "rank": r.rank,
+                    "title": r.title,
+                    "withdrawn": c.withdrawn.get(r.reference),
+                }
                 for r in c.refs
             ],
         }
@@ -140,9 +153,16 @@ def _catalogs_as_json() -> list[dict[str, object]]:
             "version": None,
             "source": None,
             "published": None,
+            "upstream": None,
             "digest": None,
             "entries": [
-                {"reference": r.reference, "id": r.id, "rank": r.rank, "title": r.title}
+                {
+                    "reference": r.reference,
+                    "id": r.id,
+                    "rank": r.rank,
+                    "title": r.title,
+                    "withdrawn": None,
+                }
                 for r in refs
             ],
         }
@@ -160,10 +180,17 @@ def _list_catalogs(format: TaxonomyFormat) -> None:
         typer.echo(f"  {len(catalog.refs)} entries · digest {catalog.digest}")
         if catalog.version:
             typer.echo(f"  transcribed from {catalog.version}")
+        if catalog.upstream:
+            typer.echo(
+                f"  file {catalog.upstream.file} (format {catalog.upstream.format}, "
+                f"sha256 {catalog.upstream.sha256})"
+            )
         if catalog.source:
             typer.echo(f"  {catalog.source}")
         for ref in catalog.refs:
-            typer.echo(f"    {ref.reference:16} {ref.title}")
+            release = catalog.withdrawn.get(ref.reference)
+            note = f"  (withdrawn in {release})" if release else ""
+            typer.echo(f"    {ref.reference:16} {ref.title}{note}")
     for framework, refs in _registered_outside_a_catalog():
         typer.echo(f"\n{framework} — registered by an installed package")
         typer.echo(
@@ -180,7 +207,7 @@ def _explain(reference: str, format: TaxonomyFormat, *, refused: int, failed: in
     except TaxonomyError as exc:
         # An under-specified reference, which is a different failure from a typo:
         # the message names every edition that defines the id.
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=_INVALID_USAGE) from exc
     if found is None:
         if refused or failed:
@@ -193,36 +220,48 @@ def _explain(reference: str, format: TaxonomyFormat, *, refused: int, failed: in
                 unloaded.append(f"{refused} provider(s) were refused by plugin trust")
             if failed:
                 unloaded.append(f"{failed} provider(s) failed to load")
-            typer.echo(
+            say(
                 f"error: no loaded catalogue defines {reference!r} — "
                 f"{' and '.join(unloaded)}, so this may be theirs rather than missing; "
-                f"see the warning(s) above",
-                err=True,
+                f"see the warning(s) above"
             )
             raise typer.Exit(code=ExitCode.INDETERMINATE)
-        typer.echo(
+        say(
             f"error: no installed catalogue defines {reference!r}; "
-            f"run `guardana taxonomy` to list what is installed",
-            err=True,
+            f"run `guardana taxonomy` to list what is installed"
         )
         raise typer.Exit(code=_INVALID_USAGE)
     related = correspondents(found)
+    release = withdrawal(found)
     if format == TaxonomyFormat.json:
-        typer.echo(json.dumps(_as_dict(found, related), indent=2))
+        typer.echo(json.dumps(_as_dict(found, related, release), indent=2))
         return
+    _print_entry(found, related, release)
+
+
+def _print_entry(
+    found: TaxonomyRef, related: tuple[Correspondent, ...], withdrawn: str | None
+) -> None:
     typer.echo(f"{found.reference}  {found.title}")
     typer.echo(f"  framework: {found.framework}")
     if found.rank is not None:
         typer.echo(f"  rank:      {found.rank}")
+    if withdrawn is not None:
+        typer.echo(
+            f"  withdrawn: {found.framework} {withdrawn} no longer lists this entry; "
+            f"evidence that names it still resolves"
+        )
     if not related:
-        typer.echo("  no other installed edition states a correspondence with this entry")
+        typer.echo("  no installed catalogue states a correspondence with this entry")
         return
     typer.echo("  corresponds to:")
     for correspondent in related:
         typer.echo(f"    {correspondent.describe()}")
 
 
-def _as_dict(found: TaxonomyRef, related: tuple[Correspondent, ...]) -> dict[str, object]:
+def _as_dict(
+    found: TaxonomyRef, related: tuple[Correspondent, ...], withdrawn: str | None
+) -> dict[str, object]:
     return {
         "reference": found.reference,
         "scheme": found.scheme,
@@ -231,6 +270,7 @@ def _as_dict(found: TaxonomyRef, related: tuple[Correspondent, ...]) -> dict[str
         "id": found.id,
         "title": found.title,
         "rank": found.rank,
+        "withdrawn": withdrawn,
         "corresponds_to": [
             {
                 "reference": c.ref.reference,

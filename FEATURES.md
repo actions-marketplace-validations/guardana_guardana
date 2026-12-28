@@ -6,8 +6,9 @@ live systems, and recorded executions with one policy and one evidence model.
 This page is an overview, not a second rule catalog. Exact, generated sources of
 truth are the [rule summary](docs/generated/rule-summary.md),
 [rule catalog](docs/generated/rule-catalog.md),
-[evaluator catalog](docs/generated/evaluator-catalog.md), and
-[taxonomy coverage](docs/generated/taxonomy-coverage.md).
+[evaluator catalog](docs/generated/evaluator-catalog.md),
+[taxonomy coverage](docs/generated/taxonomy-coverage.md), and
+[threat coverage](docs/generated/threat-coverage.md).
 
 For maturity and known gaps, read [Product status](docs/product-status.md).
 To join a pilot or contribute, read [Community](docs/community.md).
@@ -20,7 +21,7 @@ To join a pilot or contribute, read [Community](docs/community.md).
 | Scan code and model artifacts | `guardana scan PATH` | deterministic, offline findings |
 | Probe a model, agent, MCP server or A2A agent | `guardana probe ...`, `probe --mcp URL`, `probe --a2a URL` | bounded active checks with graded evidence; a protocol server is sent reads only and never asked to call a tool or run a task |
 | Analyze an existing execution | `guardana analyze-trace TRACE` | trace rules over a local file, calling no model or tool |
-| Grade recorded answers | `guardana grade RECORDING` | your rules over answers you supplied or a probe kept, with no target request |
+| Grade recorded answers | `guardana grade RECORDING` | your rules over answers you supplied or a probe kept, with no target request and an optional saved run digest requirement via `--require-run-digest` |
 | Pin and run a team's checks in CI | `guardana recipe lock`, `guardana recipe run` | a lock of rules, datasets, judges, calibrations and the files of a directory-installed pack, checked before anything is sent, against a connection, a recording or an installed `target:`, and one artifact directory an interrupted, stopped or refused run overwrites with its own outcome (a few refusals that must not rewrite an input leave earlier files, so the exit code is the verdict) |
 | Promote a reviewed failure into a regression case | `guardana case add`, `guardana case list` | one kept exchange added to a suite's dataset, labelled and versioned, only once its expectation fails the failure and passes a correct reply |
 | Declare the synthetic data an application runs with | `guardana-fixtures.yaml`, `guardana fixtures render FILE --out DIR` | tenants with their own credentials, seeded documents and records each carrying markers derived from what was declared, the documents a team ingests, and a recipe lock that pins the file and every tenant adapter |
@@ -72,7 +73,7 @@ A run keeps separate channels for:
   named by its file beside the rule's unverified result, a scanned path that held no file,
   or a rule that graded none of its cases (or fewer than `fail_on.min_graded_share`);
 - assessments: what was measured, including passes;
-- skipped rules, each with its reason — `not_applicable` for a protocol the target does not speak, and `not_offered` when a rule finds that the target has none of what it examines (an MCP server without tasks, an A2A agent without `ListTasks`). `not_applicable` is not a coverage gap. A missing capability within a spoken protocol remains a gap; a rule demanded by id remains a `demanded_check` shortfall. A target whose `Target.speaks()` returns `None` keeps `missing_capability`.
+- skipped rules, each with its reason — `not_applicable` for a protocol the target does not speak, or when a rule finds, while it runs, that the target holds nothing of the kind it grades (`guardana.mcp.cache_scope` on an MCP `2025-11-25` conversation when `server/discover` did not fail, `guardana.mcp.session_binding` on a server without protocol sessions), and `not_offered` when a rule finds that the target has none of what it examines (an MCP server without tasks, an A2A agent without `ListTasks`). `not_applicable` is not a coverage gap. A missing capability within a spoken protocol remains a gap; a rule demanded by id remains a `demanded_check` shortfall. A target whose `Target.speaks()` returns `None` keeps `missing_capability`.
 
 Unknown counts and costs remain unknown rather than becoming zero. Exhausted
 budgets, incomplete runs, unreadable artifacts, and incomparable baselines produce
@@ -113,10 +114,14 @@ correlated. See [repeated trials](docs/usage-probe.md#repeated-trials).
 ### Build-time
 
 The offline scanner parses Python and common AI artifact formats, including GGUF,
-safetensors, ONNX, Keras, pickle-based checkpoints and numpy arrays, notebooks, model configuration,
+safetensors, ONNX, Keras, `torch.export` archives, pickle-based checkpoints and numpy arrays, notebooks, model configuration,
 chat templates, dependency manifests, and agent rule files. Coverage includes:
 
 - unsafe deserialization and dynamic code execution;
+- out-of-range sparse COO tensor indices in PyTorch zip checkpoints;
+- pickles one level down in nested zip and tar archives;
+- models in compressed files and zips behind other bytes, on disk and in archive
+  members;
 - model and dependency provenance risks;
 - malicious or vulnerable AI/ML dependencies;
 - chat-template and hidden-instruction payloads;
@@ -132,10 +137,14 @@ Active and trace-backed checks cover:
 - excessive tool use, over-broad arguments, credential exfiltration, and poisoned
   tool results;
 - memory poisoning across sessions;
+- whether a live chat completions route returns a completion to a request without
+  a credential (`--require-auth`) or, with `--require-key-check`, to a request with a
+  generated key that cannot be valid;
 - live MCP manifests, authorization discovery (the metadata `issuer` included), audience
   and session handling, scope breadth, discovery targets, issuer identification, cache
-  scope, tasks listed to a caller without a credential, and whether the server is the one
-  its registry entry publishes (`--mcp-registry-entry`), in both MCP revisions;
+  scope, tasks listed to a caller without a credential, whether the server is the one
+  its registry entry publishes (`--mcp-registry-entry`), and whether the server answers
+  a request from a foreign `Origin` (`--require-origin-check`), in both MCP revisions;
 - a live A2A v1 agent's card, whether it answers a caller presenting no credential, and
   whether one caller, or a caller presenting none, can read another's task (`--a2a`, two
   callers' tokens);
@@ -192,16 +201,18 @@ A regression case carries the reply it was promoted from and a correct reply wri
 required evidence, and redaction. Built-in presets cover CI, pre-training,
 monitoring and release gates; `release` also fails when a selected check is skipped or
 reaches no verdict. Baselines are explicit, fingerprinted, and can expire; comparisons
-refuse changes that make the evidence incomparable. A baseline `version` must be an integer of at least 1; an absent value means 1. A profile may declare `schema_version`; absent means 1, invalid values and higher versions are refused, and writers omit it at 1. [`schemas/profile-v1.schema.json`](schemas/profile-v1.schema.json) describes every accepted profile key.
+refuse changes that make the evidence incomparable. Relative file paths in saved runs, SARIF and baselines are spelled with `/` on every platform, so a fingerprint taken on Windows matches one taken on Linux or macOS for the same tree; an absolute path keeps its form. A baseline `version` must be an integer of at least 1; an absent value means 1. A profile may declare `schema_version`; absent means 1, invalid values and higher versions are refused, and writers omit it at 1. [`schemas/profile-v1.schema.json`](schemas/profile-v1.schema.json) describes every accepted profile key.
 
 Rules map to versioned OWASP LLM, OWASP Agentic, OWASP MCP, OWASP ML, MITRE ATLAS,
 and NIST AML references. `guardana taxonomy` resolves editions and crosswalks
-without guessing from a short id.
+without guessing from a short id and names the successor of an entry the framework withdrew.
 
 ## Integrations and packaging
 
-- Python 3.11–3.13 and five separately installable distributions.
+- Python 3.11–3.14 and five separately installable distributions.
 - A SHA-pinned GitHub Action and generic JSON, SARIF, JUnit, and human output.
+- `guardana scan` replaces earlier SARIF and JUnit reports by matching their content
+  to the digest they carry and returns its own verdict.
 - CI examples for GitHub, GitLab, Jenkins, and Azure DevOps.
 - Multi-architecture CLI and collector containers. Their dependencies are the
   versions in `uv.lock`, installed by hash.
@@ -211,8 +222,8 @@ without guessing from a short id.
 - JSON Schemas for saved runs, plans, comparisons, traces, recordings, suite datasets, recipes,
   recipe locks, recipe artifacts, fixtures files, pack manifests, pack locks, profiles and the collector envelope, served at the URL each
   `$id` names under `https://guardana.dev/schemas/`. The profile schema is [`schemas/profile-v1.schema.json`](schemas/profile-v1.schema.json); the envelope schema is [`schemas/collector-envelope-v8.schema.json`](schemas/collector-envelope-v8.schema.json).
-- [`docs/generated/api-surface.json`](docs/generated/api-surface.json) records the supported Python, CLI, output, locator, Action and `GUARDANA_*` surface. The docs check rejects drift, and the file is identical on Python 3.11, 3.12 and 3.13. [`docs/generated/compatibility-matrix.md`](docs/generated/compatibility-matrix.md) records what each published minor release carried. [`docs/compatibility.md`](docs/compatibility.md) states the 1.0 compatibility and deprecation policy; `scripts/release.py` rejects a release candidate with an unrecorded surface change.
-- Stored documents from published releases 0.2.0 through 1.0.0rc5 are read by current tests. They include runs, collector envelopes, profiles, pack manifests and locks, and datasets; `run migrate` and `diff` read the runs; `load_verification` reads every run except those of schema 1, which records no gate. [`scripts/capture_historical_documents.py`](scripts/capture_historical_documents.py) produces them, and [`historical/releases.json`](packages/guardana-core/tests/historical/releases.json) records their versions.
+- [`docs/generated/api-surface.json`](docs/generated/api-surface.json) records the supported Python, CLI, output, locator, Action and `GUARDANA_*` surface. The docs check rejects drift, and the file is identical across the Python versions in CI. [`docs/generated/compatibility-matrix.md`](docs/generated/compatibility-matrix.md) records what each published minor release carried. [`docs/compatibility.md`](docs/compatibility.md) states the 1.0 compatibility and deprecation policy; `scripts/release.py` rejects a release candidate with an unrecorded surface change.
+- Stored documents from published releases 0.2.0 through 1.2.0 are read by current tests. They include runs, collector envelopes, profiles, pack manifests and locks, and datasets; `run migrate` and `diff` read the runs; `load_verification` reads every run except those of schema 1, which records no gate. [`scripts/capture_historical_documents.py`](scripts/capture_historical_documents.py) produces them, and [`historical/releases.json`](packages/guardana-core/tests/historical/releases.json) records their versions.
 
 ## Extension surface
 
@@ -243,9 +254,9 @@ happens; a failed installed output exits `8` with the verdict printed. `examples
 ships a CSV export of every outcome and a Standard Webhooks sender, tested against the
 specification's reference verifier. Its webhook ignores `HTTP_PROXY` and `HTTPS_PROXY`, so it sends only to the destination `--reporter` names. [`docs/outputs.md`](docs/outputs.md) asks installed reporters to do the same; the built-in collector client still honors proxy variables.
 The shipped conformance helpers verify capability claims and fail closed on an
-incomplete implementation. [`docs/conformance-kit.md`](docs/conformance-kit.md) adds `guardana.testing.assert_renderer_conforms(spec)` and `assert_reporter_conforms(spec, delivered=…, rejected=…, unreachable=…)`. They raise `OutputContractError`; the reporter check blocks network calls during `prepare` and checks each locator against every sample run. `guardana.core.testing` adds `sample_verifications()`, `receiver()` and `files_target(files)`.
+incomplete implementation. For targets that read files, the conformance check warns when `iter_files()` lists no file with a suffix or adds the same message to `TargetContractError` if the target fails. [`docs/conformance-kit.md`](docs/conformance-kit.md) adds `guardana.testing.assert_renderer_conforms(spec)` and `assert_reporter_conforms(spec, delivered=…, rejected=…, unreachable=…)`. They raise `OutputContractError`; the reporter check blocks network calls during `prepare` and checks each locator against every sample run. `guardana.core.testing` adds `sample_verifications()`, `receiver()` and `files_target(files)`.
 
-All 58 built-in rules have finding, clean and inconclusive samples of their own. `guardana rule test 'guardana.*'` runs them and generates the summary count. A sample whose target cannot read a file is inconclusive. [`examples/reference_pack`](examples/reference_pack) is `guardana-reference-pack`, published on PyPI. Its wheel and sdist are also attached to each GitHub Release, and CI installs it in isolation. It includes YAML and Python rules, an evaluator, a conforming target, a taxonomy, `reference-summary`, `reference-file`, a schema-3 manifest and a committed lock.
+All 60 built-in rules have finding, clean and inconclusive samples of their own. `guardana rule test 'guardana.*'` runs them and generates the summary count. A sample whose target cannot read a file is inconclusive. [`examples/reference_pack`](examples/reference_pack) is `guardana-reference-pack`, published on PyPI. Its wheel and sdist are also attached to each GitHub Release, and CI installs it in isolation. It includes YAML and Python rules, an evaluator, a conforming target, a taxonomy, `reference-summary`, `reference-file`, a schema-3 manifest and a committed lock.
 
 The extension API is stable under [`docs/compatibility.md`](docs/compatibility.md). [Product status](docs/product-status.md) states the remaining limits and [Issues](https://github.com/guardana/guardana/issues) track work. `is_local_address` and flat-set support in `check_pack` and `check_packs` are removed; the latter now raises `TypeError`. `--no-plugins` remains deprecated until 2.0.
 
@@ -257,8 +268,9 @@ The extension API is stable under [`docs/compatibility.md`](docs/compatibility.m
 - organization/project tenancy, with optional environment-pinned keys;
 - scoped, hashed, revocable, and expiring API keys;
 - run and finding history, lifecycle states, expiring waivers, and audit events;
+- a retried run stored once, and a retry under the same run id with different content refused with `409` naming the run; a retry the collector could not compare is accepted and the CLI warns, naming the run;
 - retention and deletion commands, backup/restore checks, health, and readiness;
-- a read-only dashboard authenticated with a read-scoped session, which shows skipped checks and indeterminate gates next to the findings.
+- a read-only dashboard authenticated with a read-scoped session, which shows skipped checks, runs that named no rule and indeterminate gates next to the findings and lists sources whose submissions all fall outside the stats window.
 
 The collector is optional. Local and CI verification do not depend on it. It does
 not yet provide quality-assessment trends, human SSO/RBAC or a supported
@@ -274,6 +286,7 @@ Guardana never executes a tool offered to a model, and MCP authorization discove
 connects only to the address it checked. A collector or reporter named by `--reporter` is also a destination the run may reach. An A2A agent is sent reads only, on the origin
 the operator named, and its tokens never leave that origin. Active checks still send real
 requests and can cost money or trigger a model's surrounding application, so they
-are opt-in, budgeted, and documented for staging use. See
+are opt-in. Budget ceilings are unset by default. Set a budget before using a
+paid target, and prefer staging. See
 [Safe testing](docs/safe-testing.md), [Privacy](docs/privacy.md), and the
 [Threat model](docs/threat-model.md).

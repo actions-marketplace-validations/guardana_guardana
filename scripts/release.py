@@ -20,15 +20,18 @@ The title is the one line the changelog heading carries after the date:
 
 Run it from a clean `main` that matches `origin/main`. It writes the release branch, the pull
 request, the squash merge and the tag. It needs `gh` with write access, and git configured to sign
-tags with a key `git tag -v` can verify (`gpg.ssh.allowedSignersFile` for an SSH key). Only a
-maintainer (repo admin) can push the resulting `v*` tag — enforced by a tag protection ruleset —
-so a release is a deliberate act.
+tags with a key `git tag -v` can verify (`gpg.ssh.allowedSignersFile` for an SSH key). The gate
+needs Docker, to start the collector's test PostgreSQL from `deploy/docker-compose.dev.yml`, and
+`pg_dump` and `pg_restore` on PATH. Only a maintainer (repo admin) can push the resulting `v*`
+tag — enforced by a tag protection ruleset — so a release is a deliberate act.
 """
 
 import argparse
 import datetime
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -79,8 +82,9 @@ _TAG_BY_HAND = (
 # A run is listed a few seconds after the push that starts it; longer than this, nothing is coming.
 _CI_APPEARS_WITHIN_S = 600
 _CI_POLL_S = 10
-# A dropped connection ends a watch early; one more watch rides out a blip, not an outage.
-_WATCH_ATTEMPTS = 2
+# After a watch drops, the state is read again until it is final, for as long as CI may take.
+_STATE_FINAL_WITHIN_S = 3600
+_STATE_POLL_S = 30
 # What a plain read of the state shows: passed, failed, or None when it shows neither.
 _Outcome = Literal["pass", "fail"] | None
 # Two lines: the state, then the merge commit (empty until merged).
@@ -89,12 +93,25 @@ _sleep = time.sleep
 _monotonic = time.monotonic
 _SURFACE_SECTION_RE = re.compile(r"^### (Changed|Deprecated|Removed)\b", re.MULTILINE)
 _RELEASE_TAG_GLOB = "v[0-9]*.[0-9]*.[0-9]*"
+_UNRELEASED_MARKER = "Guardana Unreleased"
+_MARKER_EXPLAINED = f"Use `Added in {_UNRELEASED_MARKER}` during"
+_MARKED_PATHS = (
+    "README.md",
+    "FEATURES.md",
+    "CHANGELOG.md",
+    "action.yml",
+    "deploy",
+    "docs",
+    "examples",
+    "packages",
+    "schemas",
+)
 _PACK = "examples/reference_pack"
 _PACK_PYPROJECT = _ROOT / _PACK / "pyproject.toml"
 
 
 def _run(cmd: list[str], *, capture: bool = False) -> str:
-    # S603: every command here is a fixed literal (git / uv), never user input.
+    # S603: every command here is a fixed literal (git / uv / docker), never user input.
     result = subprocess.run(  # noqa: S603
         cmd, cwd=_ROOT, check=True, text=True, capture_output=capture
     )
@@ -151,14 +168,45 @@ DOGFOOD_PROFILE = "scripts/dogfood.yaml"
 _DOGFOOD = ["uv", "run", "guardana", "scan", "packages", "--profile", DOGFOOD_PROFILE]
 
 
+_TEST_DATABASE_COMPOSE = "deploy/docker-compose.dev.yml"
+_TEST_DATABASE_URL = "postgresql://guardana:guardana@127.0.0.1:55439/guardana_test"
+_PG_TOOLS = ("pg_dump", "pg_restore")
+
+
+def _require_test_database() -> None:
+    """Start the collector's test PostgreSQL and make every pytest run fail rather than skip it.
+
+    Without a database or the client tools each collector test skips, and the gate reads green
+    over code it never ran; CI refuses that skip, so the release gate refuses it too.
+    """
+    missing = [tool for tool in _PG_TOOLS if shutil.which(tool) is None]
+    if missing:
+        _fail(f"{', '.join(missing)} not on PATH; the collector's backup and restore tests need it")
+    try:
+        _run(
+            ["docker", "compose", "-f", _TEST_DATABASE_COMPOSE, "up", "-d", "--wait"], capture=True
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        reason = getattr(exc, "stderr", None) or str(exc)
+        _fail(f"the collector's test database did not start: {reason.strip()}")
+    os.environ["GUARDANA_TEST_DATABASE_URL"] = _TEST_DATABASE_URL
+    os.environ["GUARDANA_REQUIRE_POSTGRES"] = "1"
+    os.environ["GUARDANA_REQUIRE_PG_TOOLS"] = "1"
+
+
 def _gate() -> None:
-    print("running the gate (ruff, format, mypy, lint-imports, pytest, dogfood, clean install)…")
+    print(
+        "running the gate (ruff, format, mypy, lint-imports, pytest with PostgreSQL, dogfood, "
+        "clean install)…"
+    )
+    _require_test_database()
     for cmd in (
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "mypy", "--strict", "."],
         ["uv", "run", "lint-imports"],
-        ["uv", "run", "pytest", "-q"],
+        # addopts already holds -q; a second one makes pytest drop its pass-count line.
+        ["uv", "run", "pytest"],
         _DOGFOOD,
         # Last, because only a clean install sees an undeclared dependency the workspace hides.
         ["uv", "run", "--no-project", "python", "scripts/clean_install_check.py"],
@@ -222,6 +270,8 @@ def main(argv: list[str]) -> None:
     _check_surface(version)
     _check_pre_1_statement(version)
     _check_reference_pack()
+    _check_availability_markers()
+    _check_atlas_pin()
     _gate()
     if not dry_run:
         # Everything the release writes lands on its own branch, so a stop part-way leaves
@@ -267,7 +317,7 @@ def main(argv: list[str]) -> None:
         )
         return
 
-    _run(["uv", "run", "pytest", "-q"])  # re-gate after the bump touched pyprojects/lock
+    _run(["uv", "run", "pytest"])  # re-gate after the bump touched pyprojects/lock
     _run(_DOGFOOD)
     _stage_release(bumped)
     _run(["git", "commit", "-m", f"chore(release): {tag}"])
@@ -416,6 +466,46 @@ def _pack_version(pyproject: str, where: str) -> str:
     if match is None:
         _fail(f"could not read the reference pack's version from {where}")
     return match.group("v")
+
+
+def _check_availability_markers() -> None:
+    """Refuse a release while an item still carries the availability marker of development.
+
+    `site/` is built from these files, and the line of the policy that explains the marker
+    is no item.
+    """
+    found = subprocess.run(  # noqa: S603
+        ["git", "grep", "-nF", _UNRELEASED_MARKER, "--", *_MARKED_PATHS],  # noqa: S607
+        cwd=_ROOT,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if found.returncode not in (0, 1):
+        _fail(f"could not search for `{_UNRELEASED_MARKER}`: {found.stderr.strip()}")
+    held = [line for line in found.stdout.splitlines() if _MARKER_EXPLAINED not in line]
+    if held:
+        places = ", ".join(":".join(line.split(":", 2)[:2]) for line in held)
+        _fail(f"`{_UNRELEASED_MARKER}` is still in {places}; name the version that ships the item")
+
+
+def _check_atlas_pin() -> None:
+    """Warn, never stop, when the pinned ATLAS file is stale or could not be checked.
+
+    An out-of-date pin is a catalogue update to schedule, not a defect in the release.
+    """
+    checked = subprocess.run(
+        ["uv", "run", "python", "scripts/check_atlas_pin.py"],  # noqa: S607
+        cwd=_ROOT,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if checked.returncode == 0:
+        print("  ATLAS pin current")
+        return
+    for line in (checked.stdout + checked.stderr).splitlines() or ["no output"]:
+        print(f"  warning: ATLAS pin: {line}")
 
 
 def _check_reference_pack() -> None:
@@ -577,27 +667,31 @@ def _watch_to_the_end(
     failed: str,
     unshown: str,
 ) -> None:
-    """Run a `gh` watch, deciding from a plain re-read of the state when the watch fails.
+    """Run a `gh` watch, deciding from plain re-reads of the state when the watch fails.
 
     A watch exits non-zero both for a red result and for a dropped connection, so only the state
-    read afterwards tells them apart. A state that is unreadable or not final is watched once
-    more, and never counts as passed.
+    read afterwards tells them apart. A state that is unreadable or not final is read again every
+    `_STATE_POLL_S` seconds until it is final or `_STATE_FINAL_WITHIN_S` has passed, and never
+    counts as passed.
     """
-    for _attempt in range(_WATCH_ATTEMPTS):
-        try:
-            _run(watch)
-        except FileNotFoundError:
-            stop(unshown)
-        except subprocess.CalledProcessError:
-            pass
-        else:
-            return
+    try:
+        _run(watch)
+    except FileNotFoundError:
+        stop(unshown)
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        return
+    deadline = _monotonic() + _STATE_FINAL_WITHIN_S
+    while True:
         outcome = read()
         if outcome == "pass":
             return
         if outcome == "fail":
             stop(failed)
-    stop(unshown)
+        if _monotonic() >= deadline:
+            stop(unshown)
+        _sleep(_STATE_POLL_S)
 
 
 def _read_json(cmd: list[str]) -> object:

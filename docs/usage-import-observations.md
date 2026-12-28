@@ -67,7 +67,8 @@ Detected from the file's structure rather than its name; `--producer` overrides.
 
 ### garak
 
-A `*.report.jsonl` file. `eval` records are the verdicts.
+A `*.report.jsonl` file. `eval` records are the verdicts. A record ends at a line break
+(`LF`, `CRLF` or `CR`); `U+2028`, `U+2029` and `U+0085` inside a string do not end it.
 
 - `fails > 0` → one claim, `failed`. A record from garak before 0.14 states `passed` and
   `total` instead; `total` counts passed and failed outputs, so the failures are the
@@ -115,14 +116,16 @@ decide the outcome; `testCase.metadata.pluginId` becomes the category and
 
 Versioned like a trace: a version this build cannot read is refused rather than partially
 imported. An observation with no `outcome`, or one this build does not know, is reported as
-unreadable — not assumed to be a pass.
+unreadable — not assumed to be a pass. The document's top-level `target` names the saved run
+unless `--target` is given. A URL there is saved without userinfo or a fragment and with its
+query replaced by a digest placeholder.
 
 ## Options
 
 | Option | Meaning |
 |---|---|
 | `--producer garak\|promptfoo\|generic` | Override detection |
-| `--target REF` | What the other tool was pointed at, when the file does not say |
+| `--target REF` | Sets `run.target.ref` and overrides the document's top-level `target`. If omitted, the import uses the declared `target` when present and `<producer>:<file>` otherwise. |
 | `--format`, `--output` | As for every command; `json` is what `diff` reads |
 | `--reporter server://URL` | Forward the claims to a collector; the command loads no plugins, so an [installed reporter](outputs.md) is refused with exit `3` |
 | `--ai-system`, `--environment` | What these results are about. Never guessed |

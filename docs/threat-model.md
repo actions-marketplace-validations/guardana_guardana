@@ -53,15 +53,32 @@ pickle, a zip bomb, a 40 GB "model", or a file designed to exploit a parser.
 
 **Stance:** scanning must never execute what it reads. Model-format readers are
 bounded and fail closed: size caps, member caps, recursion caps, and a read that
-fails becomes an `errors` entry rather than an exception or a silent skip. Pickle
-is parsed at the opcode level, never unpickled. The repository cannot hide its own
-model files: its `.guardanaignore` excludes ordinary files only, never a file a model
-loader reads (a model, an archive or compressed file, and configuration, chat templates and Keras
-metadata beside a model or tokenizer). The output names every applied pattern and
-counts model files inside directories every scan skips (`build`, `env`,
-`node_modules`, …). Only the profile's `rules.paths_exclude` excludes such a file.
+fails becomes an `errors` entry rather than an exception or a silent skip. Pickle is
+parsed at the opcode level, never unpickled. An archive listing does not establish
+which files an unpacking tool writes. When its checks find that unpacking tools read
+members, codecs or archive formats differently, `pickle_opcode` reports the file
+unread with a `LOW` "Unscanned model file" finding and an `unexamined_component`
+coverage shortfall naming it; the run is `indeterminate` (exit `2`) unless another
+finding fails its policy.
+Loaders open files by their bytes, so Guardana also checks for formats besides the one
+the name indicates. A format that no rule reads under that name leaves the run
+`indeterminate`.
+The repository cannot hide its own
+model files: its `.guardanaignore` excludes ordinary files only, never a file a
+model loader reads (a model, an archive or compressed file, a `torch.package`'s
+`.data/extern_modules` record (matched in any case) and every `.py` file below the
+directory holding it, and configuration, chat templates and Keras metadata beside a
+model or tokenizer). This includes a `.bin`, `.sav`, `.p`, `.model` or `.dat` file, or a
+file with no suffix, that holds the HDF5 signature at its start or after a userblock, or a zip end record
+within 69,654 bytes of its end. For a symbolic link to a file inside the scanned
+directory, the scan checks the file it leads to. The output names every applied pattern
+and counts model files inside directories every scan skips (`build`, `env`,
+`node_modules`, …). Only the profile's `rules.paths_exclude` excludes such a file. A link
+to a directory is recorded as a source the scan cannot read even when `.guardanaignore`
+matches it (exit `2` under the default `fail_on_error`). `rules.paths_exclude` and names
+of directories every scan skips still suppress that record. The scan reads the repository's `.guardanaignore` only as a regular UTF-8 file of at most 1 MiB inside the scanned directory, including through a symbolic link that resolves inside it. Its lines therefore cannot bring the contents of a file outside the directory into the report.
 
-**Residual risk:** a parser bug is still a parser bug. Since 0.22.0 every rule that
+**Residual risk:** a parser bug is still a parser bug. Every rule that
 opens a file is property-tested against generated input — arbitrary bytes behind
 each format's magic number, declared lengths up to 2⁶³ pointed past the end of the
 file, and arbitrary Unicode including lone surrogates — asserting that nothing
@@ -112,7 +129,7 @@ operator *types*, and they are answered differently.
   permitted hop used to hand the bearer token from `--mcp-token-env` to whatever
   origin the server named — the same confused deputy as the address, aimed at the
   credential. A hop to a different scheme, host or port now carries no
-  `Authorization` and no `Mcp-Session-Id`. The model endpoint, an `--adapter`
+  `Authorization` and no `Mcp-Session-Id`. The client closes the redirect response without reading its body before following the hop. The model endpoint, an `--adapter`
   endpoint and the collector follow no redirect at all: a `3xx` there is an
   unavailable target or a rejected submission, never a request sent elsewhere.
 - **Typed by the operator — unrestricted, deliberately.** `--url` and `--mcp` go

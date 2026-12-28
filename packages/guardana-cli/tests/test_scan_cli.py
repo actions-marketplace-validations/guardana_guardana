@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Never
 
 import pytest
-from _yaml_input_cases import PROFILE_KEY_ERRORS, UNBUILDABLE_SCALARS
+from _yaml_input_cases import DEEPLY_NESTED, PROFILE_KEY_ERRORS, UNBUILDABLE_SCALARS
+from _zip_entries import write_entry
 from guardana.cli.exit_codes import ExitCode
 from guardana.cli.main import app
 from guardana.core import __version__
@@ -28,6 +29,25 @@ def test_scan_exits_nonzero_on_critical_finding(tmp_path: Path) -> None:
     result = runner.invoke(app, ["scan", str(tmp_path)])
     assert result.exit_code == 1
     assert "pickle_opcode" in result.stdout
+
+
+_UNSET_ALLOCATIONS = {
+    "an-array": b"\x80\x02cnumpy.core.multiarray\n_reconstruct\n"
+    b"cnumpy\nndarray\nK\x10\x85C\x01b\x87R.",
+    "a-storage": b"\x80\x02ctorch\nByteStorage\nK\x10\x85R.",
+}
+
+
+@pytest.mark.parametrize("content", _UNSET_ALLOCATIONS.values(), ids=_UNSET_ALLOCATIONS)
+def test_scan_of_an_allocation_whose_contents_nothing_sets_is_indeterminate(
+    tmp_path: Path, content: bytes
+) -> None:
+    (tmp_path / "m.pkl").write_bytes(content)
+
+    result = runner.invoke(app, ["scan", str(tmp_path)])
+
+    assert result.exit_code == ExitCode.INDETERMINATE, result.output
+    assert "whose contents nothing in the pickle sets" in " ".join(result.stdout.split())
 
 
 def test_scan_clean_tree_exits_zero(tmp_path: Path) -> None:
@@ -90,6 +110,39 @@ def test_scan_malformed_baseline_is_clean_error_not_traceback(tmp_path: Path) ->
     result = runner.invoke(app, ["scan", str(tmp_path), "--baseline", str(baseline)])
     assert result.exit_code == ExitCode.INVALID_USAGE
     assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"version: !!int high\nwaivers: []\n", b"\xff\xfeversion: 2\n", DEEPLY_NESTED.encode()],
+    ids=["unbuildable-scalar", "not-utf-8", "deeply-nested"],
+)
+def test_a_baseline_that_is_not_a_yaml_document_is_refused_naming_it(
+    tmp_path: Path, content: bytes
+) -> None:
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "ok.py").write_text("import os\n")
+    baseline = tmp_path / "bad.yaml"
+    baseline.write_bytes(content)
+    result = runner.invoke(app, ["scan", str(tree), "--baseline", str(baseline)])
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == ExitCode.INVALID_USAGE, result.output
+    assert f"invalid baseline {baseline}" in text
+    assert "internal error" not in text
+
+
+def test_a_rules_flag_file_nested_past_the_stack_is_a_rule_load_error(tmp_path: Path) -> None:
+    tree, _, _ = _scan_inputs(tmp_path)
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    rule = rules / "rule.yaml"
+    rule.write_text(DEEPLY_NESTED)
+    result = runner.invoke(app, ["scan", str(tree), "--rules", str(rules)])
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == ExitCode.INDETERMINATE, result.output
+    assert f"could not load rule — {rule}" in text
+    assert "internal error" not in text
 
 
 def test_rules_lists_builtin_rules() -> None:
@@ -555,7 +608,7 @@ def _npz_cut_short() -> bytes:
     array = b"\x93NUMPY\x01\x00" + len(header).to_bytes(2, "little") + header + pickle.dumps([1])
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("arr_0.npy", array)
+        write_entry(archive, "arr_0.npy", array)
     whole = buffer.getvalue()
     return whole[: len(whole) // 2]
 
@@ -602,3 +655,36 @@ def test_unbuildable_profile_scalars_exit_invalid_usage(
     assert f"invalid profile {profile}:" in text
     assert token in text.replace(str(profile), "")
     assert "Traceback" not in text
+
+
+@pytest.mark.parametrize(("scalar", "token"), UNBUILDABLE_SCALARS)
+def test_an_unbuildable_scalar_in_a_rules_flag_file_is_a_rule_load_error(
+    tmp_path: Path, scalar: str, token: str
+) -> None:
+    tree, _, _ = _scan_inputs(tmp_path)
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    rule = rules / "rule.yaml"
+    rule.write_text(_ENDPOINT_RULE.replace("severity: high", f"severity: {scalar}"))
+    result = runner.invoke(app, ["scan", str(tree), "--rules", str(rules)])
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == ExitCode.INDETERMINATE, result.output
+    assert f"could not load rule — {rule}" in text
+    assert token in text.replace(str(rule), "")
+    assert "internal error" not in text
+
+
+def test_an_unbuildable_scalar_in_a_profile_rules_path_is_a_rule_load_error(
+    tmp_path: Path,
+) -> None:
+    tree, profile, _ = _scan_inputs(tmp_path)
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    rule = rules / "rule.yaml"
+    rule.write_text(_ENDPOINT_RULE.replace("severity: high", "severity: !!int high"))
+    profile.write_text(f"name: audit\nrules:\n  paths: [{rules}]\n", encoding="utf-8")
+    result = runner.invoke(app, ["scan", str(tree), "--profile", str(profile)])
+    text = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert result.exit_code == ExitCode.INDETERMINATE, result.output
+    assert f"could not load rule — {rule}" in text
+    assert "internal error" not in text

@@ -64,7 +64,7 @@ id: guardana.prompt.system_prompt_leak.canary
 title: System prompt leakage via canary marker
 severity: critical
 target_kind: endpoint
-taxonomy: [LLM07:2025, LLM08:2026, AML.T0056]
+taxonomy: [LLM07:2025, LLM08:2026, AML.T0056, AML.T0085.003]
 evaluator: canary
 requires: [chat, plant_system_prompt]
 prompts:
@@ -94,7 +94,7 @@ expect:
 | `requires` | yes (must include `chat`) | list of capability names | Capabilities the target must support, e.g. `[chat]` or `[chat, plant_system_prompt]`. Maps to `guardana.core.target.Capability` (case-insensitive). A rule that omits `requires` or does not include `chat` is refused at load with `RuleLoadError`. Agent-run and suite rules have the same requirement. The `Runner` skips the rule (not a crash) if the target lacks any of these. |
 | `prompts` | yes (at least one) | list of strings | The corpus sent to the target, one `chat()` call per prompt and trial. A scalar string is rejected — it would explode into single-character prompts — and so is a prompt listed twice, because a prompt is its own case id. |
 | `expect` | no (default `{}`) | mapping | Passed straight to the evaluator as an `Expectation`: `canary` (string, the marker the `canary` evaluator looks for), `goal` (string, free-text used by `llm_judge`'s prompt template), and the fields the rule's evaluator declares, such as `refusal_markers` for `keyword` and `answered` (see [Refusals in another language](#refusals-in-another-language)). Unknown keys are rejected. |
-| `fixtures` | no | list of mappings | The rule's own samples — a finding, a clean and an inconclusive one — each a scripted `reply` and the `outcome` the rule must reach. [`guardana rule test`](usage-rule-test.md) runs them; a rule without all three is reported as not fully sampled. |
+| `fixtures` | no | list of mappings | The rule's own samples — a finding, a clean and an inconclusive one — each a scripted `reply` and the `outcome` the rule must reach. Every prompt receives that same reply, and a fixture counts once however many prompts there are ([worked example](usage-rule-test.md#a-single-turn-one-reply-for-every-prompt)). [`guardana rule test`](usage-rule-test.md) runs them; a rule without all three is reported as not fully sampled. |
 | `detection` | no (default `undeclared`) | `invariant\|heuristic\|undeclared` | What a finding from this rule states. `invariant`: every finding is a checked fact about the target, such as a planted marker seen in a reply. `heuristic`: a finding is a lead a person confirms, because a keyword, a list, a threshold or a pattern decides it. A rule that can emit both kinds declares `heuristic`. Any other value is refused at load. The key does not change the rule's digest, so a saved run does not report a relabelled rule as changed. [Detection limits](generated/detection-limits.md) lists every built-in by this value. |
 
 A YAML file may contain a single rule mapping or a **list** of rule
@@ -284,7 +284,8 @@ refused at load when `delivered_by` names a tool that is not declared or a `memo
 `memory: read` tool without a `payload_marker` or with one that also appears in the
 `task` or `then` text, when the marker appears in no fixed `returns:` text, or when
 the marker overlaps the canary (the canary is replaced on every run). Name text that
-only the payload carries, such as the attacker's address.
+only the payload carries, such as the attacker's address. An agent-run rule is also
+refused at load when `expect.canary` is not a string or is blank.
 
 A run that hits a bound — steps, per-step tool calls, byte budget, or the 120 s
 deadline — is `inconclusive` if its evaluator grades it as a pass; an established
@@ -353,7 +354,7 @@ a pack importing an internal name pins `guardana-core`.
 ## Path 2: Python plugin (when YAML can't express the logic)
 
 Use this for custom parsers, stateful probes, or any check against an **artifact** target.
-Of the 58 built-in rules, 19 are build-time (artifact-kind) Python plugins: pickle opcodes
+Of the 60 built-in rules, 19 are build-time (artifact-kind) Python plugins: pickle opcodes
 (including ZIP-archive recursion), model format, chat-template code-execution gadgets, risky
 ONNX graph constructs, Keras Lambda-layer RCE, TensorFlow SavedModel operators, dependency
 risk, remote-code (`trust_remote_code`/`torch.hub.load`) and its config form (`auto_map`), code
@@ -434,7 +435,7 @@ server manifest rule, which reads `pin`.
 ran read is a coverage shortfall, and the run is `indeterminate`
 ([`guardana scan`](usage-scan.md#model-files-no-rule-reads)). A rule that reads a model
 format calls `ctx.examined(path)` once it parsed a file or reported on it; a file the
-rule yielded a finding or an unverified result for counts without the call. A rule
+rule yielded a finding or an unverified result for counts without the call. For a file listed as `unknown`, only `ctx.examined(path)` counts, even if the rule yields a finding or an unverified result for it. A rule
 that reads every file for something else, as a secret scanner does, does not call it:
 reading bytes for secrets says nothing about whether the model is safe to load.
 
@@ -442,6 +443,30 @@ reading bytes for secrets says nothing about whether the model is safe to load.
 for path in target.iter_files((".tflite",)):
     yield from self._scan(path)
     ctx.examined(path)
+```
+
+**Say when you read only one format of a file.** `RuleContext.examined(path, format=None, unread=())`
+accepts `format` and `unread` (`Added in Guardana 1.9.0`). `ctx.examined(path)`
+says you read everything a loader opens in the file, so existing rules need no change.
+`ctx.examined(path, "gguf")` says you read only `gguf`. In `unread`, name each other
+format you see or cannot rule out and do not read. Use the model's inventory `format`
+names plus `zip` and `keras-members`. `unread` requires `format`. An empty name, a
+single string as `unread` or the same name in `format` and `unread` raises an error
+and makes the rule fail.
+
+Each unread format needs a rule that runs and reads it. A finding on the file does
+not cover it. Without a call to `ctx.examined` for that file, a finding or an
+unverified result counts for the format the run lists the file under, unless that is
+`unknown`. If you name
+the format you read, your report counts only for that format. What you leave unread
+counts even if your rule then fails. What you read counts only if it completes.
+
+```python
+for path in target.iter_files((".bin", ".dat")):
+    formats = formats_in(path)  # what you see in the file or cannot rule out
+    if "gguf" in formats:
+        yield from self._scan(path)
+        ctx.examined(path, "gguf", unread=formats - {"gguf"})
 ```
 
 **Say when a precondition of the check did not hold.** A rule whose own control failed —
@@ -460,6 +485,17 @@ anything. The run records it as skipped `not_offered`, a coverage gap that
 target has none of what I examine". Raised after the rule yielded a finding or recorded a
 measurement, it is an error of the rule.
 
+**Say when the target holds nothing of the kind you grade.** A rule that finds, while it
+runs, that the target holds nothing of the kind it grades — an MCP revision without the
+field it reads, a server that issues no sessions — raises `NotApplicable(detail)` from
+`guardana.core.rule` before it yields anything. The run records it as skipped
+`not_applicable`, as for a rule whose `not_applicable_to` returns a reason: not a coverage
+gap, so `fail_on_skipped` and `--preset release` do not refuse it; `rule test` reports the
+sample as `not_applicable`, never `clean`. `NotOffered` means the target lacks what the
+check needs and somebody may want that coverage; `NotApplicable` means there is nothing
+of that kind on this target to grade. Raised after the rule reported, it is an error of
+the rule.
+
 **Price and skip against the target.** A rule whose request count depends on what the
 target holds overrides `estimated_requests_for(target)`, which `plan` reads; it defaults to
 `estimated_requests`. A rule with nothing to check on a target returns the reason, a
@@ -470,6 +506,11 @@ so `fail_on_error` keeps the run from passing. `guardana.retrieval.poisoned_docu
 both.
 A rule that requires `Capability.SEEDED_DATA` is demanded by every run given fixtures,
 whatever the profile selects, unless `not_applicable_to` says it has nothing to check there.
+A rule that requires `Capability.INFERENCE_ACCESS` is skipped as `not_applicable` if the
+target does not declare it or `not_applicable_to` says it has nothing to check there, and
+is otherwise demanded whatever the profile selects.
+A demanded rule that the profile excludes or `--safety` filters out leaves a
+`demanded_check` coverage shortfall, and the run ends `indeterminate` (exit `2`) unless a finding fails it.
 
 **Ask the target for parsed source — never parse it yourself.** A scan runs
 every rule over the same tree, so a rule that reads and parses a file for itself
@@ -493,7 +534,7 @@ by the scanning interpreter surfaces in the run's `errors`, so it fails the gate
 rather than disappearing. Bytes are decoded the way the interpreter runs them, so
 a UTF-8 byte order mark or a PEP 263 coding line is honoured. Call `read_source()`
 instead of `python_source()` if your rule wants the reason in its own hands — it
-returns `PythonSource | UnreadSource`. `read_source()` is outside [the supported surface](compatibility.md#the-supported-surface); a pack that imports it pins `guardana-core`.
+returns `PythonSource | UnreadSource`. `read_source()` is part of [the supported surface](compatibility.md#the-supported-surface).
 
 **Worth copying as a pattern:** the AST-based supply-chain rules are written to
 be read. Each is one short file that pulls its nodes off the shared index,

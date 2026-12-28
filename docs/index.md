@@ -28,7 +28,7 @@ Start with the root [README](../README.md). Before production use, read [Product
 | an error | a check could not run: it raised, or could not be resolved | `indeterminate`, `2` (`fail_on_error`, on by default) |
 | skipped for a missing capability | the target cannot serve the check | `indeterminate`, `2`, when `fail_on_skipped` is on (`--preset release`) |
 | skipped as `not_applicable` | the check is for a protocol the target does not speak | never gates; listed with its reason |
-| a coverage shortfall | evidence you demanded, or a model file no rule read | `indeterminate`, `2`, regardless of `fail_on_*` switches. A finding or failed suite still makes it `fail`, `1`. A stopped run keeps its own code. |
+| a coverage shortfall | evidence you demanded, or a model file or a format of one that no rule read | `indeterminate`, `2`, regardless of `fail_on_*` switches. A finding or failed suite still makes it `fail`, `1`. A stopped run keeps its own code. |
 | a stopped run | a budget, an interrupt or the target ended it early | `indeterminate`; `6` for a budget, `7` for an interrupt, `4` for the target |
 | `not recorded`, "not measured" | nobody counted it; never zero | — |
 | `pass` | none of the above held | `pass`, `0` |
@@ -125,6 +125,7 @@ coverage. Do not edit them by hand.
 - [`generated/rule-catalog.md`](generated/rule-catalog.md) — every built-in rule
 - [`generated/evaluator-catalog.md`](generated/evaluator-catalog.md) — every evaluator
 - [`generated/taxonomy-coverage.md`](generated/taxonomy-coverage.md) — framework coverage
+- [`generated/threat-coverage.md`](generated/threat-coverage.md) — built-in rules by threat class
 - [`generated/detection-limits.md`](generated/detection-limits.md) — what a finding states, per rule family
 - [`generated/first-run.md`](generated/first-run.md) — whether new users reach a first result in ten minutes, from the study sheet
 - [`generated/application-measures.md`](generated/application-measures.md) — coverage of the real application and the share of checks that reached a verdict, from consented team runs

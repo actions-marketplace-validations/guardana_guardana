@@ -12,17 +12,22 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from guardana.core._path_spelling import posix_ref
 from guardana.core.manifest.fingerprint import digest_of
 from guardana.core.manifest.identity import SourceKind
 from guardana.core.manifest.load import (
     ManifestLoadError,
+    _block,
+    _listed,
     _mapping,
     _optional_text,
     _target_kind,
     _text,
+    _texts,
 )
 from guardana.core.manifest.serialize import schema_url
 from guardana.core.manifest.settings import EvidenceMode
+from guardana.core.report.location import _NAMED_BY_PATH
 from guardana.core.report.skipped import SkipReason
 from guardana.core.taxonomy import resolve_recorded
 
@@ -72,7 +77,6 @@ def migrate_v2(document: Mapping[str, Any]) -> dict[str, Any]:
     where the same short id is Misinformation — does not touch it.
     """
     run = _mapping(document.get("run"), "run")
-    rules = run.get("rules")
     return {
         **document,
         "schema_version": 3,
@@ -81,14 +85,14 @@ def migrate_v2(document: Mapping[str, Any]) -> dict[str, Any]:
         # holding a document it is not. `run migrate` writes this file to disk, so
         # the wrong identifier travels.
         "$schema": schema_url(3),
-        "findings": _titled(document.get("findings")),
-        "unverified": _titled(document.get("unverified")),
-        "waived": _titled(document.get("waived")),
+        "findings": _titled(document, "findings"),
+        "unverified": _titled(document, "unverified"),
+        "waived": _titled(document, "waived"),
         "run": {
             **run,
             "rules": [
                 {**_mapping(rule, "run.rules[]"), "trials": None}
-                for rule in (rules if isinstance(rules, list) else [])
+                for rule in _listed(run, "rules", "run")
             ],
             "coverage": {"digest": None, "taxonomies": [], "protocols": {}},
         },
@@ -125,14 +129,13 @@ def migrate_v4(document: Mapping[str, Any]) -> dict[str, Any]:
     no version-4 document can contain one, since no version-4 build could write it.
     """
     run = _mapping(document.get("run"), "run")
-    coverage = run.get("coverage")
     return {
         **document,
         "schema_version": 5,
         "$schema": schema_url(5),
         "run": {
             **run,
-            "coverage": {**(coverage if isinstance(coverage, dict) else {}), "shortfall": []},
+            "coverage": {**_block(run, "coverage", "run"), "shortfall": []},
         },
     }
 
@@ -148,21 +151,19 @@ def migrate_v5(document: Mapping[str, Any]) -> dict[str, Any]:
     answer would put an unobserved fact into an evidence document.
     """
     run = _mapping(document.get("run"), "run")
-    rules = run.get("rules")
-    summary = run.get("result_summary")
     return {
         **document,
         "schema_version": 6,
         "$schema": schema_url(6),
-        "assessments": list(document.get("assessments") or []),
+        "assessments": _channel(document, "assessments"),
         "run": {
             **run,
             "rules": [
                 {**_mapping(rule, "run.rules[]"), "origin": None}
-                for rule in (rules if isinstance(rules, list) else [])
+                for rule in _listed(run, "rules", "run")
             ],
             "result_summary": {
-                **(summary if isinstance(summary, dict) else {}),
+                **_block(run, "result_summary", "run"),
                 "assessments": 0,
                 "measured": 0,
             },
@@ -194,20 +195,17 @@ def migrate_v6(document: Mapping[str, Any]) -> dict[str, Any]:
     """
     run = _mapping(document.get("run"), "run")
     rules = run.get("rules")
-    execution = run.get("execution")
-    assessments = document.get("assessments")
-    if assessments is not None and not isinstance(assessments, list):
-        raise ManifestLoadError("'assessments' must be a list")
     return {
         **document,
         "schema_version": 7,
         "$schema": schema_url(7),
         "assessments": [
-            {**_mapping(entry, "assessments[]"), "trial": None} for entry in (assessments or [])
+            {**_mapping(entry, "assessments[]"), "trial": None}
+            for entry in _channel(document, "assessments")
         ],
         "run": {
             **run,
-            "execution": {**(execution if isinstance(execution, dict) else {}), "trials": 1},
+            "execution": {**_block(run, "execution", "run"), "trials": 1},
             "rules": [_renamed_rule(_mapping(rule, "run.rules[]")) for rule in _rules(rules)],
         },
     }
@@ -224,7 +222,6 @@ def migrate_v7(document: Mapping[str, Any]) -> dict[str, Any]:
     """
     run = _mapping(document.get("run"), "run")
     rules = run.get("rules")
-    evaluators = run.get("evaluators")
     return {
         **document,
         "schema_version": 8,
@@ -234,7 +231,7 @@ def migrate_v7(document: Mapping[str, Any]) -> dict[str, Any]:
             "rules": [_uncorrected_rule(_mapping(rule, "run.rules[]")) for rule in _rules(rules)],
             "evaluators": [
                 _unmeasured_per_class(_mapping(entry, "run.evaluators[]"))
-                for entry in (evaluators if isinstance(evaluators, list) else [])
+                for entry in _listed(run, "evaluators", "run")
             ],
         },
     }
@@ -267,12 +264,11 @@ def migrate_v9(document: Mapping[str, Any]) -> dict[str, Any]:
     version-9 build counted judge calls, so the judges' spend is unknown, never zero.
     """
     run = _mapping(document.get("run"), "run")
-    usage = run.get("usage")
     return {
         **document,
         "schema_version": 10,
         "$schema": schema_url(10),
-        "run": {**run, "usage": {**(usage if isinstance(usage, dict) else {}), "judge": None}},
+        "run": {**run, "usage": {**_block(run, "usage", "run"), "judge": None}},
     }
 
 
@@ -284,14 +280,13 @@ def migrate_v10(document: Mapping[str, Any]) -> dict[str, Any]:
     ever read as a digest of content.
     """
     run = _mapping(document.get("run"), "run")
-    target = run.get("target")
     return {
         **document,
         "schema_version": 11,
         "$schema": schema_url(11),
         "run": {
             **run,
-            "target": {**(target if isinstance(target, dict) else {}), "document": None},
+            "target": {**_block(run, "target", "run"), "document": None},
         },
     }
 
@@ -304,7 +299,6 @@ def migrate_v11(document: Mapping[str, Any]) -> dict[str, Any]:
     are unknown, never "listed nothing" or "built-ins only".
     """
     run = _mapping(document.get("run"), "run")
-    configuration = run.get("configuration")
     return {
         **document,
         "schema_version": 12,
@@ -312,7 +306,7 @@ def migrate_v11(document: Mapping[str, Any]) -> dict[str, Any]:
         "run": {
             **run,
             "configuration": {
-                **(configuration if isinstance(configuration, dict) else {}),
+                **_block(run, "configuration", "run"),
                 "plugins": None,
             },
         },
@@ -329,22 +323,19 @@ def migrate_v12(document: Mapping[str, Any]) -> dict[str, Any]:
     a trial went unmeasured, so each is unknown, never "kept nothing" or "graded live".
     """
     run = _mapping(document.get("run"), "run")
-    evaluators = run.get("evaluators")
-    assessments = document.get("assessments")
-    if assessments is not None and not isinstance(assessments, list):
-        raise ManifestLoadError("'assessments' must be a list")
     return {
         **document,
         "schema_version": 13,
         "$schema": schema_url(13),
         "assessments": [
-            {**_mapping(entry, "assessments[]"), "reason": None} for entry in (assessments or [])
+            {**_mapping(entry, "assessments[]"), "reason": None}
+            for entry in _channel(document, "assessments")
         ],
         "run": {
             **run,
             "evaluators": [
                 {**_mapping(entry, "run.evaluators[]"), "judge": None}
-                for entry in (evaluators if isinstance(evaluators, list) else [])
+                for entry in _listed(run, "evaluators", "run")
             ],
             "exchanges": None,
             "recording": None,
@@ -360,7 +351,6 @@ def migrate_v13(document: Mapping[str, Any]) -> dict[str, Any]:
     both are unknown, never "no recipe" or "the OpenAI wire".
     """
     run = _mapping(document.get("run"), "run")
-    configuration = run.get("configuration")
     return {
         **document,
         "schema_version": 14,
@@ -368,7 +358,7 @@ def migrate_v13(document: Mapping[str, Any]) -> dict[str, Any]:
         "run": {
             **run,
             "configuration": {
-                **(configuration if isinstance(configuration, dict) else {}),
+                **_block(run, "configuration", "run"),
                 "provider": None,
             },
             "recipe": None,
@@ -385,7 +375,6 @@ def migrate_v14(document: Mapping[str, Any]) -> dict[str, Any]:
     and an evaluator that says nothing is read as a judge.
     """
     run = _mapping(document.get("run"), "run")
-    evaluators = run.get("evaluators")
     return {
         **document,
         "schema_version": 15,
@@ -395,7 +384,7 @@ def migrate_v14(document: Mapping[str, Any]) -> dict[str, Any]:
             "fixtures": None,
             "evaluators": [
                 {**_mapping(entry, "run.evaluators[]"), "deterministic": False}
-                for entry in (evaluators if isinstance(evaluators, list) else [])
+                for entry in _listed(run, "evaluators", "run")
             ],
         },
     }
@@ -458,6 +447,134 @@ def migrate_v17(document: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+_NAMES_FILES = frozenset({"artifact", "trace"})
+"""The target kinds whose refs name files, spelled as a saved run records them."""
+
+
+def migrate_v18(document: Mapping[str, Any]) -> dict[str, Any]:
+    r"""Rewrite a schema-18 saved run as a schema-19 one, spelling every file path with `/`.
+
+    A version-18 build on Windows wrote a relative file path with `\`. Such a ref (a
+    `\`, no `/`, not anchored) is rewritten with `/` wherever a run names a file: every
+    finding channel's `target_ref`, `observations[].ref`, `assessments[].subject_ref`, the
+    paths `scope` lists, the name of a path-named coverage shortfall and `run.target.ref`.
+    An anchored ref, an endpoint and a ref already spelled with `/` keep their form, and so
+    does every ref of a run whose target is not a file or a trace: there a `\` is part of
+    a label.
+    `run.target.fingerprint` is recomputed over the new ref only when it is the digest of
+    the old kind and ref this build would have written; any other fingerprint is kept as
+    recorded.
+    """
+    run = _mapping(document.get("run"), "run")
+    if _mapping(run.get("target"), "run.target").get("type") not in _NAMES_FILES:
+        return {**document, "schema_version": 19, "$schema": schema_url(19)}
+    migrated: dict[str, Any] = {
+        **document,
+        "schema_version": 19,
+        "$schema": schema_url(19),
+        "run": {**run, "target": _posix_target(run.get("target"))},
+    }
+    for channel in ("findings", "unverified", "waived"):
+        if channel in document:
+            migrated[channel] = [
+                _posix_key(_mapping(entry, f"{channel}[]"), "target_ref")
+                for entry in _entries(document[channel], channel)
+            ]
+    if "observations" in document:
+        migrated["observations"] = [
+            _posix_key(_mapping(entry, "observations[]"), "ref")
+            for entry in _entries(document["observations"], "observations")
+        ]
+    if "assessments" in document:
+        migrated["assessments"] = [
+            _posix_key(_mapping(entry, "assessments[]"), "subject_ref")
+            for entry in _entries(document["assessments"], "assessments")
+        ]
+    coverage = run.get("coverage")
+    if coverage is not None:
+        coverage = _mapping(coverage, "run.coverage")
+        migrated["run"]["coverage"] = {
+            **coverage,
+            "shortfall": [
+                _posix_shortfall(_mapping(gap, "run.coverage.shortfall[]"))
+                for gap in _entries(coverage.get("shortfall"), "run.coverage.shortfall")
+            ],
+        }
+    scope = document.get("scope")
+    if scope is not None:
+        migrated["scope"] = _posix_scope(_mapping(scope, "scope"))
+    return migrated
+
+
+def _entries(raw: object, what: str) -> list[object]:
+    if not isinstance(raw, list):
+        raise ManifestLoadError(f"{what} must be a list")
+    return raw
+
+
+def _channel(document: Mapping[str, Any], name: str) -> list[object]:
+    """Return one channel's entries, empty when the document has no such channel."""
+    return _entries(document.get(name, []), name)
+
+
+def _posix_key(entry: dict[str, Any], key: str) -> dict[str, Any]:
+    value = entry.get(key)
+    return {**entry, key: posix_ref(value)} if isinstance(value, str) else entry
+
+
+def _posix_shortfall(gap: dict[str, Any]) -> dict[str, Any]:
+    return _posix_key(gap, "name") if gap.get("kind") in _NAMED_BY_PATH else gap
+
+
+def _posix_scope(scope: dict[str, Any]) -> dict[str, Any]:
+    excludes = scope.get("excludes")
+    skipped = scope.get("skipped_models")
+    migrated = {
+        **scope,
+        "files": [
+            posix_ref(f) if isinstance(f, str) else f
+            for f in _entries(scope.get("files"), "scope.files")
+        ],
+        "excludes": None
+        if excludes is None
+        else [
+            _posix_key(_mapping(entry, "scope.excludes[]"), "file")
+            for entry in _entries(excludes, "scope.excludes")
+        ],
+        "kept_models": [
+            _posix_key(_mapping(entry, "scope.kept_models[]"), "path")
+            for entry in _entries(scope.get("kept_models"), "scope.kept_models")
+        ],
+    }
+    if skipped is not None:
+        skipped = _mapping(skipped, "scope.skipped_models")
+        migrated["skipped_models"] = {
+            **skipped,
+            "directories": [
+                _posix_key(_mapping(entry, "scope.skipped_models.directories[]"), "path")
+                for entry in _entries(
+                    skipped.get("directories"), "scope.skipped_models.directories"
+                )
+            ],
+        }
+    return migrated
+
+
+def _posix_target(raw: object) -> dict[str, Any]:
+    target = _mapping(raw, "run.target")
+    kind, ref = target.get("type"), target.get("ref")
+    if not isinstance(kind, str) or not isinstance(ref, str) or posix_ref(ref) == ref:
+        return target
+    rewritten = posix_ref(ref)
+    fingerprint = target.get("fingerprint")
+    if fingerprint == digest_of(kind, ref) and target.get("fingerprint_inputs") == [
+        "kind",
+        "ref",
+    ]:
+        fingerprint = digest_of(kind, rewritten)
+    return {**target, "ref": rewritten, "fingerprint": fingerprint}
+
+
 _PER_CLASS_CALIBRATION = (
     "assessor",
     "judge_identity",
@@ -493,7 +610,7 @@ def _renamed_rule(rule: dict[str, Any]) -> dict[str, Any]:
     return {**renamed, "declared_requests": rule.get("trials"), "trial_summary": None}
 
 
-def _titled(findings: object) -> list[dict[str, Any]]:
+def _titled(document: Mapping[str, Any], channel: str) -> list[dict[str, Any]]:
     """Add the recorded title to every taxonomy reference in one finding channel.
 
     Refuses a malformed channel rather than dropping it. The reader
@@ -502,22 +619,14 @@ def _titled(findings: object) -> list[dict[str, Any]]:
     fixing the document first, and the evidence would come back with its mapping
     silently gone.
     """
-    if findings is None:
-        return []
-    if not isinstance(findings, list):
-        raise ManifestLoadError("a finding channel must be a list")
     out = []
-    for finding in findings:
-        block = _mapping(finding, "findings[]")
-        taxonomy = block.get("taxonomy")
-        if taxonomy is not None and not isinstance(taxonomy, list):
-            raise ManifestLoadError("a finding's 'taxonomy' must be a list")
+    for finding in _channel(document, channel):
+        block = _mapping(finding, f"{channel}[]")
+        refs = _listed(block, "taxonomy", f"{channel}[]")
         out.append(
             {
                 **block,
-                "taxonomy": [
-                    _titled_ref(_mapping(ref, "findings[].taxonomy[]")) for ref in (taxonomy or [])
-                ],
+                "taxonomy": [_titled_ref(_mapping(ref, f"{channel}[].taxonomy[]")) for ref in refs],
             }
         )
     return out
@@ -557,14 +666,13 @@ def migrate_v1(document: Mapping[str, Any]) -> dict[str, Any]:
     # evidence it could not carry.
     target_kind = _target_kind(run.get("target_kind"))
     started_at = run.get("started_at")
-    rules = run.get("rules")
+    rules = _block(run, "rules", "run")
     findings = document.get("findings")
     unverified = document.get("unverified")
     waived = document.get("waived")
     errors = document.get("errors")
     observations = document.get("observations")
-    summary = document.get("summary")
-    max_severity = _optional_text(summary, "max_severity") if isinstance(summary, dict) else None
+    summary = _mapping(document.get("summary", {}), "summary")
     started_utc = _as_utc_text(started_at)
     return {
         # Rebuilt key by key rather than spread from the original. A `**document`
@@ -652,7 +760,7 @@ def migrate_v1(document: Mapping[str, Any]) -> dict[str, Any]:
             ),
             "rules": [
                 {"id": str(rule_id), "digest": str(digest), "version": None, "maturity": None}
-                for rule_id, digest in (rules.items() if isinstance(rules, dict) else ())
+                for rule_id, digest in rules.items()
             ],
             "evaluators": [],
             "result_summary": {
@@ -661,21 +769,20 @@ def migrate_v1(document: Mapping[str, Any]) -> dict[str, Any]:
                 "waived": len(waived) if isinstance(waived, list) else 0,
                 "errors": len(errors) if isinstance(errors, list) else 0,
                 "observations": len(observations) if isinstance(observations, list) else 0,
-                "rules_run": list(rules) if isinstance(rules, dict) else [],
+                "rules_run": list(rules),
                 # Version 1 recorded ids without a reason. `missing` stays empty
                 # and the detail says so, rather than inventing a capability the
                 # old document never named.
                 "rules_skipped": [
                     {
-                        "rule_id": str(v),
+                        "rule_id": rule_id,
                         "reason": str(SkipReason.MISSING_CAPABILITY),
                         "missing": [],
                         "detail": "recorded before skip reasons existed",
                     }
-                    for v in run.get("rules_skipped", [])
-                    if isinstance(v, str)
+                    for rule_id in _texts(run, "rules_skipped", "run")
                 ],
-                "max_severity": max_severity,
+                "max_severity": _optional_text(summary, "max_severity", "summary"),
                 "gate": None,
                 "stopped_by": None,
             },

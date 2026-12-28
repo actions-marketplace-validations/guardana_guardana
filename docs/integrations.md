@@ -46,7 +46,7 @@ jobs:
       security-events: write   # required to upload SARIF
     steps:
       - uses: actions/checkout@v7
-      - uses: guardana/guardana@v1.0   # moving tag; pins to the latest 1.0.x
+      - uses: guardana/guardana@v1.9   # moving tag; pins to the latest 1.9.x
         with:
           path: .
           # args: --preset ci --baseline guardana-baseline.yaml
@@ -63,7 +63,7 @@ Inputs (all optional):
 | `upload-sarif` | `true` | Upload to GitHub code scanning |
 | `fail-on-findings` | `true` | Fail the job when the gate trips (exit `1`); accepts only `true` or `false`, otherwise the step fails |
 
-A separate install step fails the job if the CLI cannot be installed. The scan writes SARIF through `--output` and refuses a destination it reads or cannot create; exit `0` or `1` counts only with a SARIF file this scan writes, so `--help`, a snapshot mode or an unwritable SARIF path does not pass. The SARIF is uploaded even when the gate fails, so alerts always land; set
+A separate install step fails the job if the CLI cannot be installed. The scan writes SARIF through `--output` and refuses a destination it cannot create or one it reads, unless an earlier scan left the latter as a saved JSON run or as an unchanged SARIF or JUnit report with a matching content digest. Exit `0` or `1` counts only with a SARIF file this scan writes, so `--help`, a snapshot mode or an unwritable SARIF path does not pass. The SARIF is uploaded even when the gate fails, so alerts always land; set
 `fail-on-findings: false` to make findings advisory. That input waives exit `1`
 and nothing else: a scan that did not finish — any other non-zero
 [exit code](exit-codes.md), such as `3` for a path that does not exist or `4` for
@@ -83,12 +83,12 @@ user: the image's default user cannot write to a checkout it does not own:
       - name: Scan and save this run
         # exit 1 is a finding the comparison will judge; 2 and above still stop the job
         run: >
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/guardana/guardana:1.0
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/guardana/guardana:1.9
           scan /work --format json --output /work/current.json || test $? -eq 1
 
       - name: Compare against the last accepted run
         run: >
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.0
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.9
           diff /work/accepted.json /work/current.json --preset ci
 ```
 
@@ -105,21 +105,25 @@ copied. The shortest form, which is also what the Jenkins and Azure templates
 run:
 
 ```bash
-docker run --rm -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.0 \
-  scan /work --format junit > guardana-junit.xml
+docker run --rm -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.9 \
+  scan /work --format junit > "${TMPDIR:-/tmp}/guardana-junit.xml"
 ```
 
 The redirect is deliberate: the file is written by your shell, with your user's
 ownership, so the workspace can be mounted read-only and the image's non-root
-user never writes into a directory your CI owns. Publish `guardana-junit.xml` as
+user never writes into a directory your CI owns. It goes outside the scanned
+directory, because your shell creates it before the scan starts and an otherwise
+empty checkout would then exit `0` instead of `2`. Publish `guardana-junit.xml` as
 the job's test report — GitLab, Jenkins and Azure all read JUnit natively — and
-let the exit code fail the build.
+let the exit code fail the build. GitLab and Jenkins only collect reports from the
+workspace: move the file there in a later step that runs even when the scan fails,
+so the scan's exit code still decides the job.
 
 GitLab can include the job rather than copy it:
 
 ```yaml
 include:
-  - remote: "https://raw.githubusercontent.com/guardana/guardana/v1.0/deploy/ci/gitlab-ci.yml"
+  - remote: "https://raw.githubusercontent.com/guardana/guardana/v1.9/deploy/ci/gitlab-ci.yml"
 
 guardana:
   variables:

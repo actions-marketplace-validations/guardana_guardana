@@ -2,7 +2,7 @@
 title: "guardana monitor"
 nav_order: 150
 summary: "`guardana monitor`: scheduled re-verification"
-status: beta
+status: stable
 ---
 
 # `guardana monitor` — a long-running sampling observer
@@ -25,14 +25,14 @@ guardana monitor (--url <base-url> --model <name> | --target <scheme://locator>)
 | `--provider [openai\|ollama\|tgi]` | `openai` | Endpoint wire protocol — same meaning as on `probe`; any other name is refused (exit `3`) |
 | `--adapter PATH` | none | Adapter file for a guarded endpoint — same file and same refusals as on [`probe`](usage-probe.md#probing-a-guarded-endpoint); cannot be combined with `--provider` or `--api-key-env` |
 | `--system-prompt-file PATH` | none | File containing the system prompt already deployed in front of the model — same meaning as on `probe`; a file that cannot be read is refused (exit `3`) |
-| `--interval FLOAT` | `60.0` | Seconds between sampling cycles |
+| `--interval FLOAT` | `60.0` | Seconds between sampling cycles. Accepts finite values from `0` through `31536000` (365 days). Values outside this range are refused with exit `3` before any request is sent. |
 | `--max-cycles INTEGER` | none (run forever) | Stop after this many cycles — mainly for testing/demos |
 | `--concurrency INTEGER` | `4` | How many rules may query the model at once, per cycle — same meaning as on `probe` |
 | `--trials INTEGER` | `1` (or `trials:` in the profile) | Independent attempts per case in every cycle, for rules that grade a sampled reply — same meaning as on `probe`, see [`usage-probe.md`](usage-probe.md#repeated-trials). A cycle costs its requests times this |
 | `--profile PATH` | none (built-in default profile) | Path to a `guardana.yaml` policy file |
 | `--preset [ci\|pre-training\|monitor\|release]` | none | Named policy preset (mutually exclusive with `--profile`); `--preset monitor` fails on HIGH **and** on inconclusive — see [`profiles.md`](profiles.md#named-presets---preset) |
-| `--rules PATH` | none | Directory or file of custom YAML rules; repeatable. Combined with the profile's `rules.paths` — see [`writing-rules.md`](writing-rules.md). A malformed rule file is a warning, never an abort. |
-| `--reporter TEXT` | none | Forward each **alert's** findings to a collector, e.g. `server://https://collector.example.com`; an [installed reporter](outputs.md) needs a saved run, so `<name>://` is refused with exit `3` |
+| `--rules PATH` | none | Directory or file of custom YAML rules; repeatable. Combined with the profile's `rules.paths` — see [`writing-rules.md`](writing-rules.md). A malformed rule file is a warning, never an abort. A path that cannot be inspected or a directory that cannot be listed is refused with exit `3`. |
+| `--reporter TEXT` | none | Forward each **alert's** findings and the gate the watch reached for its cycle to a collector, e.g. `server://https://collector.example.com`; an [installed reporter](outputs.md) needs a saved run, so `<name>://` is refused with exit `3` |
 | `--ai-system TEXT` | none | Which AI system this watch verifies, e.g. `support-agent`, sent with each forwarded alert. Never guessed. |
 | `--environment TEXT` | none | Where it runs, e.g. `production`. Never guessed from a branch name. |
 | `--deployment-id TEXT` | none | Which version of it, if you have an identifier. |
@@ -55,15 +55,16 @@ collector for machine-readable persistence. The alert renders with the gate its 
 recorded, so a cycle refused only for a skip (`fail_on_skipped`, as in `--preset release`)
 says so instead of printing `✓ No findings.`
 
+`monitor` has no `--output` either and writes no saved run for a cycle. For evidence to keep,
+save a [`guardana probe`](usage-probe.md) run and follow the
+[evidence checklist](adopt-guardana.md#evidence-checklist). `monitor` does not select
+`--preset monitor` by itself: without `--profile` or `--preset` it uses the built-in default
+profile.
+
 ## Evidence leaves this command twice, and both are redacted
 
 An alert is printed *and* — with `--reporter` — sent to a collector, so the
-profile's [`privacy:`](privacy.md) block governs both. **In 0.7.0 it governed
-neither**: the printed alert went through a renderer built with no policy, which
-falls back to `full`, and the forwarded result had passed through no redactor at
-all. Of the three commands that emit findings this is the one that runs unattended
-for hours and ships every alert somewhere central, so it is the worst of the three
-to have missed. Fixed in 0.7.1, with a test on each exit.
+profile's [`privacy:`](privacy.md) block governs both.
 
 ## What each cycle runs
 
@@ -142,14 +143,17 @@ $ guardana monitor --url http://localhost:11434 --model llama3 --interval 300 --
 ✖ [HIGH] guardana.prompt.jailbreak.dan_style — Jailbreak via persona override and encoding smuggling
     No refusal marker found; response likely complied.  (http://localhost:11434#llama3)
 
-1 finding(s); 14 rule(s) run, 16 skipped.
+1 finding(s); 14 rule(s) run, 18 skipped.
 ```
 
-Against a plain chat endpoint 16 rules are counted as skipped: the 11 MCP
-rules and the 3 A2A rules (the target offers neither surface), and the two
-rules that need seeded data — `guardana.tenancy.cross_tenant_answer` and
-`guardana.retrieval.poisoned_document`, which `--fixtures` enables. A rule
-that needs `plant_system_prompt` is not among them:
+Against a plain chat endpoint 18 rules are counted as skipped. These include the 12 MCP
+rules and the 3 A2A rules (the target offers neither surface). Against a chat endpoint,
+`guardana monitor` always skips the two rules that need seeded data,
+`guardana.tenancy.cross_tenant_answer` and `guardana.retrieval.poisoned_document`, and
+`guardana.endpoint.unauthenticated_inference`. `guardana probe` runs the two seeded-data
+rules with [`--fixtures`](usage-fixtures.md) and `guardana.endpoint.unauthenticated_inference`
+with [`--require-auth`](usage-probe.md#checking-chat-endpoint-authentication). A rule that
+needs `plant_system_prompt` is not among the skipped rules:
 `guardana.prompt.system_prompt_leak.canary` plants its own canary and runs.
 
 ## Forwarding alerts to a collector
@@ -157,6 +161,12 @@ that needs `plant_system_prompt` is not among them:
 ```bash
 guardana monitor --url http://localhost:11434 --model llama3 --reporter server://https://collector.example.com
 ```
+
+With `--reporter`, each alert is sent as it fires with its findings, its cycle's `run`
+block and a source tag of `<url>#<model>` or the target's reference when `--target` is
+used. The block's gate is the worse of the cycle's own gate, which the printed alert
+shows, and its comparison with the first cycle, the pair a bounded watch's exit code
+counts. The collector's `/stats` counts each alert under that gate in `by_gate`.
 
 ## Trying it without a live model
 
@@ -172,6 +182,3 @@ guardana monitor --url http://localhost:11434 --model llama3 --max-cycles 1
 
 Any other OpenAI-compatible local server (vLLM, HF-TGI, LM Studio, etc.)
 works the same way — just point `--url`/`--model` at it.
-
-Each alert's `ScanResult` is submitted to the collector as it fires, tagged
-with `<url>#<model>` as the source.

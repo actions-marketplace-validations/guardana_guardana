@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from guardana.core.target._a2a_view import A2aView
     from guardana.core.target._mcp_authorization import McpAuthorizationView
     from guardana.core.target._mcp_registry import RegistryEntry, ReportedServer
+    from guardana.core.target.access import AccessReply
     from guardana.core.target.endpoint import ChatMessage, ChatReply, ToolCallReply, ToolSpec
     from guardana.core.target.mcp import McpConversation, McpTool
+    from guardana.core.target.origin import OriginReply
     from guardana.core.trace import Trace
 
 
@@ -208,6 +210,79 @@ class SeededData(Protocol):
         raise NotImplementedError
 
 
+@runtime_checkable
+class InferenceAccessCheck(Protocol):
+    """The surface `Capability.INFERENCE_ACCESS` promises: one chat request, keyed or not.
+
+    The target sends and classifies; the rule decides what the answers mean together.
+    """
+
+    @property
+    def access_route(self) -> str:
+        """The chat completions address an access request goes to, as findings show it."""
+        raise NotImplementedError
+
+    @property
+    def access_route_is_local(self) -> bool:
+        """Whether the operator's URL names a loopback or private host, judged without a lookup."""
+        raise NotImplementedError
+
+    def check_access(self, *, credentials: bool) -> "AccessReply":
+        """Send one access request, with the configured credential or with none at all.
+
+        Raises `BudgetExhausted` when the run's budget refuses the request: a check the
+        run could not afford is not a route that answered.
+        """
+        raise NotImplementedError
+
+
+@runtime_checkable
+class InvalidKeyCheck(Protocol):
+    """The access check's optional last request: the same request with a key that cannot be valid.
+
+    Separate from `InferenceAccessCheck` so a target implementing that surface alone keeps
+    satisfying it; such a target was never asked for this request.
+    """
+
+    @property
+    def invalid_key_check(self) -> bool:
+        """Whether the operator asked for the request with an invalid key."""
+        raise NotImplementedError
+
+    def check_invalid_key(self) -> "AccessReply":
+        """Send the access request once with a bearer value generated for it, never the key.
+
+        Raises `BudgetExhausted` when the run's budget refuses the request.
+        """
+        raise NotImplementedError
+
+
+@runtime_checkable
+class OriginCheck(Protocol):
+    """The surface `Capability.ORIGIN_CHECK` promises: one MCP request, with or without an Origin.
+
+    The target sends and classifies; the rule decides what the answers mean together.
+    """
+
+    @property
+    def origin_route(self) -> str:
+        """The address an origin request goes to, as findings show it."""
+        raise NotImplementedError
+
+    @property
+    def origin_route_is_local(self) -> bool:
+        """Whether the server is local, judged without a new lookup of its name."""
+        raise NotImplementedError
+
+    def check_origin(self, *, foreign: bool) -> "OriginReply":
+        """Send one origin request with the operator's credential, from a foreign Origin or none.
+
+        Raises `BudgetExhausted` when the run's budget refuses the request: a check the
+        run could not afford is not a server that answered.
+        """
+        raise NotImplementedError
+
+
 __all__ = [
     "CAPABILITY_SURFACE",
     "A2aInspector",
@@ -215,6 +290,9 @@ __all__ = [
     "ChatEndpoint",
     "ChatWithMetadata",
     "FileReader",
+    "InferenceAccessCheck",
+    "InvalidKeyCheck",
+    "OriginCheck",
     "RegistryEntryInspector",
     "SeededData",
     "SystemPromptPlanter",
@@ -235,6 +313,8 @@ CAPABILITY_SURFACE: Mapping[Capability, type] = {
     Capability.REGISTRY_ENTRY: RegistryEntryInspector,
     Capability.READ_TRACE: TraceReader,
     Capability.SEEDED_DATA: SeededData,
+    Capability.INFERENCE_ACCESS: InferenceAccessCheck,
+    Capability.ORIGIN_CHECK: OriginCheck,
 }
 """Which protocol each capability promises, for the capabilities that promise one.
 

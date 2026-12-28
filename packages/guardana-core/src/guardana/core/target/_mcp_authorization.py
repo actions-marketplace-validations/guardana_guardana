@@ -13,7 +13,6 @@ and opinions belong in a rule a profile can exclude and a taxonomy can answer fo
 
 import base64
 import json
-import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -23,11 +22,14 @@ from urllib.error import HTTPError
 from urllib.parse import SplitResult, urlsplit, urlunsplit
 
 from guardana.core.target._mcp_client import (
+    NOT_THE_ERA_STATUSES,
     REFUSAL_STATUSES,
     Negotiation,
     Opening,
     carries_tools,
     changed,
+    may_name_a_missing_method,
+    no_json_rpc_error,
     opening_in,
 )
 from guardana.core.target._mcp_http import (
@@ -59,19 +61,13 @@ from guardana.core.target.endpoint import EndpointUnreachable, close_http_error
 from guardana.core.usage import UsageMeter
 
 _CLIENT = {"name": "guardana", "version": "0"}
-# The lookbehind lets a parameter start only at a word boundary, so a long run of word
-# characters with no `="..."` after it is scanned once, not re-scanned from every position;
-# the possessive quantifiers keep each attempt from backtracking. A probed server sets this
-# header, so its length is not ours to trust.
-_CHALLENGE_PARAM = re.compile(r'(?<!\w)(\w++)\s*+=\s*+"([^"]*+)"')
 _SESSION_SAMPLES = 3
 _HTTP_ERROR = 400
+_BAD_REQUEST = 400
 _ABSENT = frozenset({404, 410})
 """The statuses that say a metadata document does not exist; any other error leaves it unread."""
 _NOT_OPENABLE = "the address is not a URL a client may open"
 _SUCCESS = range(200, 300)
-_NOT_THE_ERA = frozenset({400, 404, 405})
-"""Statuses a server gives a handshake it does not implement, when no JSON-RPC error says more."""
 _METHOD_NOT_FOUND = -32601
 _NOT_THE_ERA_CODES = (_METHOD_NOT_FOUND, UNSUPPORTED_PROTOCOL_VERSION)
 """JSON-RPC errors that refuse the handshake era itself, whatever the status."""
@@ -116,9 +112,10 @@ class TaskAnswer(StrEnum):
     ANSWERED = "answered"
     """A result holding a `tasks` list."""
     REFUSED = "refused"
-    """HTTP `401` or `403`."""
+    """HTTP `401` or `403`, whatever error the body carries."""
     UNKNOWN_METHOD = "unknown_method"
-    """JSON-RPC `-32601`, whatever the status."""
+    """JSON-RPC `-32601` at a `2xx`, `400`, `404` or `405`, or an HTTP `400` read whole with
+    no JSON-RPC error in it."""
     OTHER = "other"
     """Anything else; `Tasks.detail` names the status."""
 
@@ -239,8 +236,7 @@ class Sessions:
     sessions at all. It is not a gap in the evidence and it is not a reason nobody
     could look: MCP `2026-07-28` removed protocol sessions, so a server offering
     only modern revisions has none to mint, none to guess, and none to authenticate
-    with. The rule reading this stays silent, which here means what silence always
-    means — the invariant holds.
+    with. The rule reading this has nothing to grade and says so as `not_applicable`.
     """
 
     ids: tuple[str, ...] = ()
@@ -757,7 +753,8 @@ class _Probe:
 
         Handshake-era declarations come from an anonymous handshake when one was answered,
         else from the conversation's opening, else from the legacy probe; modern ones from
-        `server/discover`. None when neither was read.
+        `server/discover`. None when an era the server may serve went unread: an era it
+        might declare tasks in is never read as declaring none.
         """
         legacy = next(
             (
@@ -777,17 +774,24 @@ class _Probe:
             offered = offer()
             if offered.wire is not None and offered.opening is not None:
                 legacy = offered.opening.capabilities
-        return _offer_in(legacy, self._negotiation().capabilities)
+        negotiation = self._negotiation()
+        if legacy is None and not offer().modern_only:
+            return None
+        if negotiation.capabilities is None and _modern_declarations_unread(negotiation):
+            return None
+        return _offer_in(legacy, negotiation.capabilities)
 
     def legacy_offer(self) -> LegacyOffer:  # noqa: PLR0911 — one return per answer class
         """Settle whether the server still answers `initialize`, asking when discovery did not say.
 
         One handshake over the `2025-11-25` wire, with the operator's credential when
         one is configured: a result naming that revision is a dual-era server; JSON-RPC
-        `-32601` or `-32022` at any status, or `400`, `404` or `405` carrying no JSON-RPC
-        error, is a modern-only one. A refusal says who may ask, not which era answers,
-        and any other answer — a timeout, a rate limit, a server error, another JSON-RPC
-        error — is a failure of this one request; both leave it unknown.
+        `-32601` or `-32022` at a `2xx`, `400`, `404` or `405`, or a
+        `400`, `404` or `405` read whole with no JSON-RPC error in it, is a modern-only
+        one. A refusal (`401`, `403`) says who may ask, not which era answers, and any
+        other answer — a proxy's `407`, a gateway's `402` or `451`, a timeout, a rate
+        limit, a server error, another JSON-RPC error — is a failure of this one request,
+        whatever error code it carries; both leave it unknown.
         """
         negotiation = self._negotiation()
         if negotiation.legacy_wire is not None:
@@ -815,7 +819,10 @@ class _Probe:
         older = _older_handshake(error)
         if older is not None:
             return older
-        if code in _NOT_THE_ERA_CODES or (error is None and reply.status in _NOT_THE_ERA):
+        refused_the_era = code in _NOT_THE_ERA_CODES and may_name_a_missing_method(reply.status)
+        if refused_the_era or (
+            reply.status in NOT_THE_ERA_STATUSES and no_json_rpc_error(reply, payload)
+        ):
             return LegacyOffer(modern_only=True)
         result = payload.get("result") if payload is not None and error is None else None
         if reply.status in _SUCCESS and isinstance(result, dict):
@@ -1127,10 +1134,22 @@ def _opening_of(reply: RawReply) -> Opening | None:
 
 
 def _task_listing(reply: RawReply) -> Tasks:
-    """Class one reply to `tasks/list`; ids are read only from a result holding a list."""
+    """Class one reply to `tasks/list`; ids are read only from a result holding a list.
+
+    `-32601` names an unknown method only at a `2xx`, `400`, `404` or `405`, so a refusal
+    stays a refusal whatever error its body carries.
+    """
     payload = reply.json_object()
     error = error_member(payload)
-    if error is not None and error.get("code") == _METHOD_NOT_FOUND:
+    if (
+        error is not None
+        and error.get("code") == _METHOD_NOT_FOUND
+        and may_name_a_missing_method(reply.status)
+    ):
+        return Tasks(answer=TaskAnswer.UNKNOWN_METHOD, status=reply.status)
+    if reply.status == _BAD_REQUEST and no_json_rpc_error(reply, payload):
+        # How a server that rejects every method it lacks says so, as the revision
+        # probe reads the same answer to a handshake it does not implement.
         return Tasks(answer=TaskAnswer.UNKNOWN_METHOD, status=reply.status)
     if reply.status in REFUSAL_STATUSES:
         return Tasks(answer=TaskAnswer.REFUSED, status=reply.status)
@@ -1160,6 +1179,16 @@ def _task_listing(reply: RawReply) -> Tasks:
     if error is not None:
         detail = f"{detail} carrying JSON-RPC error {error.get('code')}"
     return Tasks(answer=TaskAnswer.OTHER, status=reply.status, detail=detail)
+
+
+def _modern_declarations_unread(negotiation: Negotiation) -> bool:
+    """Whether a negotiation holding no modern declarations may still have a server declaring some.
+
+    Only a `server/discover` answered as a server without the method shows there is no
+    modern era to declare anything in; a failed discovery, one refused with the versions it
+    names, or one that left the conversation on the handshake read nothing of it.
+    """
+    return negotiation.fallback is None or negotiation.fallback.failed
 
 
 def _offer_in(
@@ -1239,10 +1268,48 @@ def scopes_in(document: Mapping[str, object] | None) -> tuple[str, ...]:
 
 
 def challenge_parameters(challenge: str | None) -> dict[str, str]:
-    """Read the quoted parameters out of a `WWW-Authenticate` header."""
+    """Read the quoted parameters out of a `WWW-Authenticate` header.
+
+    A parameter is a word, `=` and a quoted value, with optional white space around the
+    `=`; a later one replaces an earlier one of the same name. One forward pass, since a
+    probed server writes this header.
+    """
+    params: dict[str, str] = {}
     if not challenge:
-        return {}
-    return {name.lower(): value for name, value in _CHALLENGE_PARAM.findall(challenge)}
+        return params
+    end = len(challenge)
+    at = 0
+    while at < end:
+        if not _word_character(challenge[at]):
+            at += 1
+            continue
+        name_end = at + 1
+        while name_end < end and _word_character(challenge[name_end]):
+            name_end += 1
+        quote = _skip_space(challenge, name_end)
+        if quote < end and challenge[quote] == "=":
+            quote = _skip_space(challenge, quote + 1)
+            if quote < end and challenge[quote] == '"':
+                close = challenge.find('"', quote + 1)
+                if close < 0:
+                    break
+                params[challenge[at:name_end].lower()] = challenge[quote + 1 : close]
+                at = close + 1
+                continue
+        at = name_end
+    return params
+
+
+def _word_character(character: str) -> bool:
+    """Whether `character` is a word character as `re` reads one: alphanumeric or `_`."""
+    return character.isalnum() or character == "_"
+
+
+def _skip_space(text: str, at: int) -> int:
+    """Return the first position from `at` that is not white space."""
+    while at < len(text) and text[at].isspace():
+        at += 1
+    return at
 
 
 def _issuers(resource: Document | None) -> tuple[str, ...]:

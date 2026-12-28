@@ -17,12 +17,13 @@ from guardana.server.db.migrations import apply_pending
 from guardana.server.deployment import EnvironmentMismatchError
 from guardana.server.envelope import DeploymentIn, Submission
 from guardana.server.postgres_store import PostgresStore
+from guardana.server.stats import compute_stats
 from guardana.server.store import InMemoryStore, Store
 from guardana.server.tenancy import TenantScope, create_organization, create_project
 
 # --- no query without a tenant, enforced rather than promised -----------------
 
-_STORE_METHODS = frozenset({"add", "submissions", "trend", "records"})
+_STORE_METHODS = frozenset({"add", "submissions", "trend", "records", "sources"})
 
 
 def test_no_store_method_is_unscoped() -> None:
@@ -171,6 +172,13 @@ def test_a_submission_with_no_summary_is_accepted(scoped: Scoped) -> None:
     assert len(store.submissions(scope)) == 1
 
 
+def test_a_submission_with_no_summary_reads_back_as_coverage_not_recorded(scoped: Scoped) -> None:
+    store, scope = scoped
+    store.add(scope, _submission(summary=None, findings=[], unverified=[], errors=[]))
+
+    assert compute_stats(store.records(scope)).totals.coverage_not_recorded == 1
+
+
 def _persists_across_instances(url: str, scope: TenantScope) -> Callable[[], list[Submission]]:
     return lambda: PostgresStore(url).submissions(scope)
 
@@ -221,6 +229,50 @@ def test_no_limit_still_returns_everything(scoped: Scoped) -> None:
         store.add(scope, _submission(source=f"run-{index}"))
 
     assert len(store.submissions(scope)) == 3
+
+
+# --- sources: listed by name, bounded by the store, within the scope ------------
+
+
+def _in(environment: str | None, source: str) -> Submission:
+    deployment = (
+        None if environment is None else DeploymentIn(ai_system="support", environment=environment)
+    )
+    return _submission(source, deployment=deployment)
+
+
+def test_each_source_is_listed_once_by_name(scoped: Scoped) -> None:
+    store, scope = scoped
+    for source in ("web", "api", "web", "batch"):
+        store.add(scope, _submission(source))
+
+    assert store.sources(scope, limit=10) == ["api", "batch", "web"]
+
+
+def test_a_source_listing_stops_at_its_limit_in_the_store(scoped: Scoped) -> None:
+    store, scope = scoped
+    for source in ("c", "a", "b"):
+        store.add(scope, _submission(source))
+
+    assert store.sources(scope, limit=2) == ["a", "b"]
+    assert store.sources(scope, limit=0) == []
+
+
+def test_a_pinned_scope_lists_only_the_sources_of_its_environment(scoped: Scoped) -> None:
+    store, scope = scoped
+    store.add(scope, _in("production", "prod-run"))
+    store.add(scope, _in("dev", "dev-run"))
+    store.add(scope, _in(None, "laptop"))
+    pinned = TenantScope.for_project(scope.require_project(), environment="production")
+
+    assert store.sources(pinned, limit=10) == ["prod-run"]
+    assert store.sources(scope, limit=10) == ["dev-run", "laptop", "prod-run"]
+
+
+def test_an_empty_store_lists_no_source(scoped: Scoped) -> None:
+    store, scope = scoped
+
+    assert store.sources(scope, limit=10) == []
 
 
 # --- the environment pin is enforced by the store, not by its caller ----------

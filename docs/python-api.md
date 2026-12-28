@@ -28,9 +28,7 @@ for finding in verification.result.findings:
 verification.save(Path("run.json"))  # the document `--format json --output` writes
 ```
 
-`PluginTrust`, `PluginMode` and `load_profile` are needed to build a `Verifier` but are outside
-the [supported surface](compatibility.md#the-supported-surface). They are subject to change in
-any release. While your code imports them, pin the exact `guardana-core` version you tested.
+`PluginTrust`, `PluginMode` and `load_profile` are part of the [supported surface](compatibility.md#the-supported-surface).
 
 A run that fails, stays indeterminate, or is stopped by its budget or by its target failing part-way is returned like one that passed. Read `verification.gate`, `verification.exit_code` or `verification.open_questions`; nothing is raised for an outcome.
 
@@ -60,22 +58,23 @@ Budgets, failure bars, redaction and trials come from the profile, as on the com
 ## Run a target
 
 ```python
-verification = verifier.scan(path, relative_to=None, baseline=None, source=None, deployment=None)
-verification = verifier.run(target, relative_to=None, baseline=None, source=None, deployment=None)
+verification = verifier.scan(path, relative_to=None, baseline=None, source=None, deployment=None, replaces=None)
+verification = verifier.run(target, relative_to=None, baseline=None, source=None, deployment=None, replaces=None)
 verification = verifier.grade(path, source=None, deployment=None)
 ```
 
-- `scan` builds the artifact target over `path` with the profile's excludes. A path that does not exist raises `FileNotFoundError`.
+- `scan` builds the artifact target over `path` with the profile's excludes. A path that does not exist raises `FileNotFoundError`. A path that cannot be inspected raises the `OSError` that explains why.
 - `run` takes any target: an `ArtifactTarget` or your own file target, an `EndpointTarget`, your own endpoint target, an `McpServerTarget` or an `A2aAgentTarget`. An endpoint gets one pass per canary rule with a fresh canary planted when it implements `SystemPromptPlanter`; an MCP server and an A2A agent get one pass of rules. You own the target and close it.
 - `grade` reads a recording ([`guardana grade`](usage-grade.md)) and runs the rules against a `RecordedTarget` built from it, sending nothing to any target. The recording's digest becomes `manifest.target.document` and its own description `manifest.recording`. A recording that cannot be read, or one a probe kept at other trials per case than the profile runs, raises `RecordingRefusedError` before anything runs.
 - With `privacy.keep_exchanges: true` in the profile, `run` keeps the chat exchanges of an `EndpointTarget`'s plain pass in `verification.exchanges` and records their digest in `manifest.exchanges`; `save(path)` writes them to `exchanges_path(path)`. This includes subclasses of `EndpointTarget` and a `SeededTarget` through the endpoint it wraps. `grade`'s `RecordedTarget` keeps no exchanges and is not refused. Any other endpoint-kind target is refused with `UnsupportedTargetError` before anything is sent.
-- `relative_to` rewrites file paths in findings, observations and the file listing relative to that directory, as the CLI does against its working directory. `scan` also rewrites the target's own reference; `run` never does, because a third-party target owns its locator.
+- `relative_to` rewrites file paths in findings, observations and the file listing relative to that directory, as the CLI does against its working directory. If omitted, paths stay where they are, with relative paths spelled with `/` on every platform. `scan` also rewrites the target's own reference; `run` never does, because a third-party target owns its locator.
 - `baseline` is a `Baseline` from `guardana.core.report.baseline.read_baseline(path)`; its findings are waived after redaction and before the gate.
+- `replaces=None` on `Verifier.scan` and `Verifier.run` (`Added in Guardana 1.9.0`) takes the path of the file the caller will overwrite with this run's report. Each path the target lists is resolved from the working directory to identify that file. Rules read it like any other file, but a target that holds nothing else gets the `empty_target` shortfall.
 - `source` (`RunSource`) and `deployment` (`DeploymentRef`) describe where the run came from and which deployment it verifies. Left out, the run is recorded as local and the deployment as undeclared; the engine reads neither from the environment.
 
 ### Protocol targets
 
-Both live in `guardana.core.target` and send nothing until a rule reads them.
+Both live in `guardana.core.target` and send nothing until a rule reads them. `McpServerTarget`, `A2aAgentTarget` and `RegistryEntry` are outside the [supported surface](compatibility.md#the-supported-surface) and may change in a minor release; pin `guardana-core` to a minor while your code imports them.
 
 ```python
 from guardana.core.target import A2aAgentTarget, McpServerTarget, RegistryEntry
@@ -101,7 +100,7 @@ A target runs once. Reusing the same object, starting a second run while the fir
 
 | Field | What it holds |
 |---|---|
-| `result` | The `ScanResult`: findings, unverified results, waived findings, errors, observations, coverage shortfalls, assessments, the file listing (`scope`), the skipped rules and why a run stopped. A rule that found the target does not offer what it examines is skipped `not_offered` (`NotOffered`, from `guardana.core.rule`), a coverage gap. Redacted under the profile's privacy policy. |
+| `result` | The `ScanResult`: findings, unverified results, waived findings, errors, observations, coverage shortfalls, assessments, the file listing (`scope`), the skipped rules and why a run stopped. A rule that found the target does not offer what it examines is skipped `not_offered` (`NotOffered`, from `guardana.core.rule`), a coverage gap. A rule that found nothing of the kind it grades is skipped `not_applicable` (`NotApplicable`, from `guardana.core.rule`), which is not a coverage gap. Redacted under the profile's privacy policy. |
 | `manifest` | The `RunManifest` a saved run carries. |
 | `gate` | `GateOutcome.PASS`, `FAIL` or `INDETERMINATE`. |
 | `exit_code` | The code `guardana` gives this result: `0`, `1`, `2`, `4` when its target stopped it (`target_unavailable` or `target_changed`), `6` when its budget did, or `7` when the run was interrupted, which only a saved run read back with `load_verification` records. `3`, `5` and `8` describe a command with no result or a failed installed output, never a `Verification` ([exit codes](exit-codes.md)). |
@@ -146,6 +145,6 @@ A profile that does not load raises `ProfileError` from `guardana.core.profile`.
 
 ## What is supported
 
-The supported surface is `guardana.core.verify.__all__`: `Verifier`, `Verification`, `EndpointBuilder`, `exchanges_path`, `load_verification` and the errors above, with the argument and field names on this page; and `guardana.core.doubles.__all__`: `open_doubles`, `Doubles`, `DoublesError`, `PRODUCER` and `INSTRUMENTED`. Their signatures are recorded with the rest of the supported surface in [`api-surface.json`](generated/api-surface.json), generated from source, and a test pins them. The output contract in `guardana.core.output` is versioned by its own `OUTPUT_API_VERSION` ([installed outputs](outputs.md#write-your-own)). Everything else is internal and may change in any release: the `Runner`, the registry's load state, `guardana.cli.*`, and every module or name that starts with `_`.
+The supported surface is `guardana.core.verify.__all__`: `Verifier`, `Verification`, `EndpointBuilder`, `exchanges_path`, `load_verification` and the errors above, with the argument and field names on this page; and `guardana.core.doubles.__all__`: `open_doubles`, `Doubles`, `DoublesError`, `PRODUCER` and `INSTRUMENTED`. `PluginTrust` and `PluginMode` from `guardana.core.plugins` and `load_profile` from `guardana.core.profile` are part of it too. Their signatures are recorded with the rest of the supported surface in [`api-surface.json`](generated/api-surface.json), generated from source, and a test pins them. The output contract in `guardana.core.output` is versioned by its own `OUTPUT_API_VERSION` ([installed outputs](outputs.md#write-your-own)). Everything else is internal and may change in any release: the `Runner`, the registry's load state, `guardana.cli.*`, and every module or name that starts with `_`.
 
 How a supported name is deprecated and removed, and which documents an upgrade keeps reading, is on the [compatibility page](compatibility.md). Not covered yet: `monitor`, `baseline create`, trace analysis and the import of observations run only from the command line, and a run whose judge failed mid-run keeps no partial result.

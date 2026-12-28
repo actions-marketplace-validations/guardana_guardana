@@ -20,6 +20,7 @@ from guardana.cli._outputs import (
     refuse_installed_reporter,
     warn_without_a_reporter,
 )
+from guardana.cli._paths import inspect_or_exit, refuse_an_uninspectable_destination
 from guardana.cli._profile import PRESET_HELP, resolve_profile
 from guardana.cli._profile_files import profile_file_inputs
 from guardana.cli._reporting import check_reporter_url, submit_safely
@@ -28,14 +29,16 @@ from guardana.cli._sidecar import (
     refuse_writing_over_an_input,
     refuse_writing_over_named_inputs,
 )
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
+from guardana.core._path_spelling import portable_ref
 from guardana.core.gate import gate_outcome
 from guardana.core.manifest import SourceKind, TargetIdentity
 from guardana.core.plugins import PluginMode, PluginTrust
-from guardana.core.redaction import EvidenceRedactor
+from guardana.core.redaction import EvidenceRedactor, RedactionPolicy, at_redacted_mode
 from guardana.core.registry import Registry
 from guardana.core.report import CheckError, ScanResult
-from guardana.core.target import TargetKind
+from guardana.core.target import TargetKind, display_url
 from guardana.core.trace import (
     ObservationDialect,
     ObservationRead,
@@ -59,7 +62,10 @@ def import_observations(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI 
     ] = None,
     target: Annotated[
         str | None,
-        typer.Option("--target", help="What the other tool was pointed at, if the file omits it."),
+        typer.Option(
+            "--target",
+            help="What the other tool was pointed at; overrides the document's top-level target.",
+        ),
     ] = None,
     profile: Annotated[Path | None, typer.Option(help="guardana.yaml path")] = None,
     preset: Annotated[str | None, typer.Option(help=PRESET_HELP)] = None,
@@ -93,26 +99,31 @@ def import_observations(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI 
     """
     refuse_installed_reporter(reporter, IMPORT_REFUSAL)
     refuse_writing_over_an_input(output, [results, profile])
+    refuse_an_uninspectable_destination(output, "the report")
     check_reporter_url(reporter)
     prof = resolve_profile(profile, preset)
     refuse_writing_over_named_inputs(output, profile_file_inputs(prof))
     warn_without_a_reporter(prof.delivery_required, reporter)
     read = _read_or_exit(results, producer)
     started_at = datetime.now(UTC)
-    reference = target or f"{read.provenance.producer}:{results}"
+    reference = (
+        target
+        or _declared_target(read, prof.privacy)
+        or f"{read.provenance.producer}:{portable_ref(str(results))}"
+    )
     result = ScanResult(
         findings=(),
         rules_run=(),
         rules_skipped=(),
         unverified=claims_of(read, reference),
         errors=tuple(
-            CheckError(source=str(results), stage="load", reason=reason)
+            CheckError(source=portable_ref(str(results)), stage="load", reason=reason)
             for reason in read.unreadable
         ),
     )
     result = EvidenceRedactor(prof.privacy).redact_result(result)
     for line in _describe(read):
-        typer.echo(line, err=True)
+        say(line)
 
     outcome = gate_outcome(result, prof.policy)
     deployment = detect_deployment(ai_system, environment, None)
@@ -154,15 +165,36 @@ def import_observations(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI 
     raise typer.Exit(code=ExitCode.INDETERMINATE)
 
 
+def _declared_target(read: ObservationRead, privacy: RedactionPolicy) -> str | None:
+    """Spell the target the document declares as a probe records a URL, without its secrets.
+
+    The document is a third party's and no plugin owns its scheme, so any `scheme://` value
+    is read as a URL and loses its userinfo, fragment and query as `display_url` drops them
+    from http(s). Any other span a pattern recognises is redacted.
+    """
+    if read.target is None:
+        return None
+    named = read.target
+    scheme, separator, rest = named.partition("://")
+    if separator:
+        shown = display_url(f"https://{rest}")
+        named = (
+            f"{scheme}://{shown.removeprefix('https://')}"
+            if shown.startswith("https://")
+            else shown
+        )
+    return at_redacted_mode(privacy).redact_spans(named)
+
+
 def _read_or_exit(path: Path, dialect: ObservationDialect | None) -> ObservationRead:
     """Read the results file, or exit `3` naming what was wrong with it."""
-    if not path.exists():
-        typer.echo(f"error: {path} does not exist, so there is nothing to import", err=True)
+    if inspect_or_exit(path, "nothing was imported") is None:
+        say(f"error: {path} does not exist, so there is nothing to import")
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
     try:
         return read_observations(path, dialect)
     except TraceLoadError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
 
 

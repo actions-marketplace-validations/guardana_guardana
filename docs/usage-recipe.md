@@ -17,7 +17,9 @@ guardana recipe lock --check         # in CI: fail when a pin moved, without wri
 guardana recipe run                  # check the pins, run, write the artifact directory
 ```
 
-Each command reads `./guardana-recipe.yaml` unless you name another recipe file.
+Each command reads `./guardana-recipe.yaml` unless you name another recipe file. A recipe file
+cannot have the name of a file the run writes, as listed under the artifact table, or, for the
+lock, `guardana-recipe.lock.yaml`. The command exits `3` for such a name.
 
 ## The recipe
 
@@ -141,19 +143,28 @@ imports it is.
   `recipe lock` and `recipe run` write them. Symlinks are followed, so a linked file is pinned
   by what it holds, and a linked directory is also pinned by where it points, so retargeting it
   changes the pin. The `.pth` files and setuptools `__editable__…finder.py` modules the
-  install's `RECORD` lists are read first: a path they add or map outside the directory, or
-  into a directory the tree pin leaves out (such as `build/`, where a setuptools strict
-  editable install maps its packages, `.venv/` or `*.egg-info/`), is code the pin would not
-  cover, so the distribution stays unpinned. A finder is read only when it is the template a
-  setuptools release 64.0.0 through 84.0.0 writes, with nothing but its mapping, namespaces
-  and own name filled in, and the mapping and namespaces as absolute paths; a `.pth` file
-  imports the finder, which runs all of it, so a finder with any other code leaves the
-  distribution unpinned, and one from a later setuptools whose template differs does too,
-  with that reason. A `.pth` file is read as UTF-8 as `site` reads it, past a byte order
-  mark; setuptools writes it in the locale's encoding, so under a locale that is not UTF-8
-  a `.pth` file naming a path outside ASCII cannot be read and leaves the distribution
-  unpinned. Otherwise each is also pinned by its content and each package
-  and path it maps, relative to the directory. Where they name the directory's absolute path,
+  install's `RECORD` lists are read first: a path they add or map outside the directory, or into
+  a directory the tree pin leaves out (such as `build/`, where a setuptools strict editable
+  install maps its packages, `.venv/` or `*.egg-info/`), is code the pin would not cover, so the
+  distribution stays unpinned. For paths in `.pth` files, Guardana removes `..` steps before
+  following symlinks, as Python's `site` does, and follows setuptools finder paths as written,
+  as Python's import system does. A finder is read only when it is the template a setuptools
+  release 64.0.0 through 84.0.0 writes, with nothing but its mapping, namespaces and own name
+  filled in, and the mapping and namespaces as absolute paths; a `.pth` file imports the finder,
+  which runs all of it, so a finder with any other code leaves the distribution unpinned, and
+  one from a later setuptools whose template differs does too, with that reason. Python 3.11 and
+  Python 3.12 before 3.12.4 read `.pth` files using the locale's encoding (for example, cp1252
+  on Windows) and treat a byte order mark as part of the first line, so the same bytes can
+  import a different module or name a different directory. Guardana leaves the distribution
+  unpinned if its `.pth` file contains any character outside ASCII, including a byte order mark,
+  or if the file cannot be read as UTF-8. Since setuptools writes `.pth` files in the locale's
+  encoding, an editable install whose `.pth` file names a project path with a character outside
+  ASCII stays unpinned. A `.pth` file also leaves the distribution unpinned if it contains a
+  vertical tab, a form feed, `\x1c`, `\x1d`, `\x1e`, `\x85`, `U+2028` or `U+2029` because Python
+  3.12.4 and later also end lines at these characters, while Python 3.11 and Python 3.12 before
+  3.12.4 end lines only at a newline and execute a line starting with `import ` whole. Otherwise
+  each is also pinned by its content and each package and path it maps, relative to the
+  directory. Where they name the directory's absolute path,
   followed by a path separator, a quote or a line end, that path is pinned as a placeholder,
   so moving the project and installing it editable again keeps the pin; a `.pth` line written
   relative to the environment is pinned as written, so it moves with the environment. An
@@ -208,16 +219,16 @@ imports it is.
 
 A distribution stays under `unpinned`, with the reason, when it holds more than 20,000 files or
 256 MiB (an editable install's `.pth` files and finders count toward both), when one of those
-`.pth` files or finders is larger than 64 KiB, when a symlink leads outside its directory, when
-a file in its editable directory is not a regular file (a FIFO, a device, a socket) or changes
-between the listing of the directory and its hashing, when its editable install loads code
-from outside its directory or maps its packages in a way Guardana cannot read, when it has no
-`RECORD` to read, when its `RECORD` lists an entry inside the install root without a hash, or
-when a file it installed outside the install root cannot be read or is not a regular file (a
-FIFO, a device, a socket). `unpinned` maps each
-`rule:<id>`, `evaluator:<id>` and `target:<scheme>` it registers — or `distribution:<name>`
-when it registers none of them — to that reason. `recipe run` computes the lock again on every
-run, so it hashes each editable tree again, within the same bounds.
+`.pth` files or finders is larger than 64 KiB, when a symlink leads outside its directory or
+cannot be read, when a file in its editable directory is not a regular file (a FIFO, a device,
+a socket) or changes between the listing of the directory and its hashing, when its editable
+install loads code from outside its directory or maps its packages in a way Guardana cannot
+read, when it has no `RECORD` to read, when its `RECORD` lists an entry inside the install root
+without a hash, or when a file it installed outside the install root cannot be read or is not a
+regular file (a FIFO, a device, a socket). `unpinned` maps each `rule:<id>`, `evaluator:<id>`
+and `target:<scheme>` it registers — or `distribution:<name>` when it registers none of them —
+to that reason. `recipe run` computes the lock again on every run, so it hashes each editable
+tree again, within the same bounds.
 
 A lock written before `sources` existed (schema 1) is still read, with no `sources`; compared
 with the current configuration it drifts `source_added` for each distribution the lock now
@@ -283,8 +294,9 @@ error ("the run did not finish") and a `report.txt` saying so. When the run ends
 the directory whole. An interrupted run leaves the placeholder; a refused run writes the
 refusal into the same two files; a run its target stopped part-way replaces it with the
 partial run and exits `4`. A CI step that uploads the directory after such a run
-does not show an earlier run's green. Exceptions are the refusals below that must not
-rewrite an input.
+does not show an earlier run's green. Exceptions are the refusals below that must not rewrite an input and cases where the
+directory cannot be written before the run starts, in which case the error says that an
+earlier run's files remain in the directory.
 
 | File | What it is |
 |---|---|
@@ -295,6 +307,10 @@ rewrite an input.
 | `run.exchanges.jsonl` | only when the profile keeps exchanges and `output.exchanges` is `true` |
 | `guardana-artifact.json` | the files above and the run's `status` (`incomplete`, `refused` or `complete`); it marks the directory as one a run may replace ([`schemas/artifact-v1.schema.json`](../schemas/artifact-v1.schema.json)) |
 
-An existing directory holding a file that `guardana-artifact.json` does not list is refused, never deleted. A recipe that names a file inside its own `output.directory` is refused with exit `3` before anything is sent. The directory is marked refused in place: `junit.xml`, `report.txt` and `guardana-artifact.json` say so; the earlier run's other files are removed, and the files the recipe names stay. A file the recipe names is never rewritten, even to mark it refused: when the recipe names `guardana-artifact.json` itself, the marker stays as it was, the reports it does not name turn red, and stderr says so. A recipe that cannot be read marks the earlier artifact refused in the directory it names, or in `guardana-artifact` beside it when even that cannot be read, and treats every string it holds as a file it may name, so none of those is rewritten. When the files the recipe names include the marker and both reports, nothing in the directory can turn red: the marker may still say `complete`, and only the exit code and stderr report the refusal. It removes only that run's `run.json` and creates none. A recipe that does not parse at all leaves the artifact as it is and warns that it still holds an earlier run's files. A recipe so broken that it no longer names its directory can leave an earlier run in a custom directory, so treat the command's exit code as the verdict, not the directory alone. A
+An existing directory holding a file that `guardana-artifact.json` does not list is refused, never deleted. The index must be one this version writes, a regular file of at most 1 MiB that is not a link and contains exactly `schema_version` set to `1`, `status` set to `incomplete`, `refused` or `complete`, and `files`, a list of file names in that directory. A folder is refused even if listed. If the check fails, `guardana recipe run` exits `3` before sending anything and leaves the directory untouched. Move the directory or choose another `output.directory` in the recipe. If files appear during a run or another directory takes its place, the old directory is kept beside the new one under `.guardana-artifact.old.` with a random ending. A warning names it. The new directory holds only the run's files, and the run keeps its exit code.
+
+If `guardana recipe run` cannot write the artifact directory, it reports `error: could not write ...` and exits `3`. If the write fails before the run starts, nothing is sent and the error says if the directory still holds an earlier run's files. If it fails at the end, the report is still shown and the directory still says the run did not finish. If the files were written but could not be put in place, Guardana keeps them beside the directory under a name starting with `.guardana-artifact.` and ending in a random suffix, and the error gives the path. Use the exit code for the verdict, not the directory.
+
+A recipe that names a file inside its own `output.directory` is refused with exit `3` before anything is sent. The directory is marked refused in place: `junit.xml`, `report.txt` and `guardana-artifact.json` say so; the earlier run's other files are removed, and the files the recipe names stay. A file the recipe names is never rewritten, even to mark it refused: when the recipe names `guardana-artifact.json` itself, the marker stays as it was, the reports it does not name turn red, and stderr says so. A recipe that cannot be read marks the earlier artifact refused in the directory it names, or in `guardana-artifact` beside it when even that cannot be read, and treats every string it holds as a file it may name, so none of those is rewritten. When the files the recipe names include the marker and both reports, nothing in the directory can turn red: the marker may still say `complete`, and only the exit code and stderr report the refusal. It removes only that run's `run.json` and creates none. A recipe that does not parse at all leaves the artifact as it is and warns that it still holds an earlier run's files. A recipe so broken that it no longer names its directory can leave an earlier run in a custom directory, so treat the command's exit code as the verdict, not the directory alone. A
 profile that keeps exchanges without `output.exchanges: true` is refused: a CI artifact is a
 copy of your application's replies that nobody controls.

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.cli.exit_codes import ExitCode
 from guardana.cli.main import app
 from typer.testing import CliRunner
@@ -35,7 +36,7 @@ def _zip(members: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, data in members.items():
-            archive.writestr(name, data)
+            write_entry(archive, name, data)
     return buffer.getvalue()
 
 
@@ -99,9 +100,12 @@ _CASES: dict[str, tuple[str, Callable[[], bytes], ExitCode]] = {
     "torch-tar-in-zip": (
         "release.zip",
         lambda: _zip({"checkpoints/model_best.pth.tar": _tar(_LEGACY_TORCH_TAR)}),
-        ExitCode.INDETERMINATE,
+        ExitCode.POLICY_FAILED,
     ),
     "npy-named-bin": ("features.bin", lambda: _npy("|O", _SYSTEM), ExitCode.POLICY_FAILED),
+    "trailing-dot": ("weights.", lambda: _SYSTEM, ExitCode.POLICY_FAILED),
+    "suffix-and-dot": ("model.pkl.", lambda: _SYSTEM, ExitCode.POLICY_FAILED),
+    "two-leading-dots": ("..pkl", lambda: _SYSTEM, ExitCode.POLICY_FAILED),
 }
 
 

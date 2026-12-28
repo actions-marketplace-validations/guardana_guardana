@@ -14,7 +14,7 @@ guardana plan probe --url https://api.example.com --model gpt-4o-mini
 ```
 
 ```text
-14 rule(s) would run, 16 skipped.
+14 rule(s) would run, 18 skipped.
 requests: at least 14, at most 47 — plus up to 94 retries
   a request refused for a rate limit or a server error is retried up to 2 times, and each retry counts toward --max-requests
 trials: 1 attempt(s) per case, counted in the requests above
@@ -67,11 +67,14 @@ run they are pricing would use, so both take the same plugin-trust flags
 | `--url TEXT`, `--model TEXT` | — | `plan probe` only: the endpoint the probe would call, as on `probe` |
 | `--mcp TEXT` | none | `plan probe` only: price an MCP server at this http(s) URL instead of a model endpoint |
 | `--mcp-registry-entry PATH` | none | `plan probe` only: the registry `server.json` `probe --mcp-registry-entry` would compare, read and refused (exit `3`) as there; needs `--mcp` |
+| `--require-origin-check` | off | `plan probe` only: Price the foreign `Origin` check at up to four requests. Sends nothing. Requires an `http(s)` `--mcp` URL. Exits `3` if `--mcp` is missing or is an stdio command, including beside `--url`, `--a2a` or `--target`. `Added in Guardana 1.6.0` |
 | `--a2a TEXT` | none | `plan probe` only: price an A2A agent, named by the http(s) URL of its card (ending in `.json`) or its origin, instead of a model endpoint; any other path is refused (exit `3`) — see [Pricing an A2A agent](#pricing-an-a2a-agent). Refused with the endpoint flags and `--mcp` (exit `3`) |
 | `--provider [openai\|ollama\|tgi]` | `openai` | `plan probe` only: the wire protocol, as on `probe`; any other name is refused (exit `3`) |
 | `--adapter PATH` | none | `plan probe` only: the adapter file `probe --adapter` would use, with the same refusals; its `${VAR}` headers are not read, so a plan needs no secret |
 | `--system-prompt-file PATH` | none | `plan probe` only: the system prompt `probe` would plant; a file that cannot be read is refused (exit `3`) |
 | `--fixtures PATH` | none | `plan probe` only: price the seeded checks from this [fixtures file](usage-fixtures.md) — see [Pricing seeded data](#pricing-seeded-data). No tenant key is read; refused with `--mcp`, `--a2a` and `--target` |
+| `--require-auth` | off | `plan probe` only: price one or two requests for the chat endpoint authentication check. The plan sends no requests and needs no key. Refused with `--adapter`, `--fixtures`, a `--provider` other than `openai`, `--mcp`, `--a2a` or `--target` (exit `3`). `Added in Guardana 1.4.0` |
+| `--require-key-check` | off | `plan probe` only. Price one to three requests for the chat endpoint authentication check. The plan sends no requests. Refused without `--require-auth` or with `--adapter`, `--fixtures`, a `--provider` other than `openai`, `--mcp`, `--a2a` or `--target` (exit `3`). `Added in Guardana 1.5.0` |
 | `--safety [passive\|active\|side-effecting]` | `active` | `plan probe` only: how far rules may reach, as on `probe` |
 | `--allow-destructive` | off | `plan probe` only: permit rules that can destroy or alter something the target owns, as on `probe` |
 | `--trials INTEGER` | `1` (or `trials:` in the profile) | `plan probe` and `plan grade`: price the run at this many attempts per case, as `probe --trials` and `grade --trials` would make them |
@@ -134,8 +137,8 @@ guardana plan probe --mcp https://mcp.example.com --trials 5
 ```
 
 ```text
-10 rule(s) would run, 20 skipped.
-requests: at least 10, at most 77
+10 rule(s) would run, 21 skipped.
+requests: at least 10, at most 116
 trials: 5 attempt(s) per case, counted in the requests above
   10 rule(s) make one attempt per case whatever --trials says, because their verdict does not depend on a sampled reply:
     • guardana.agent.mcp_server_manifest
@@ -177,10 +180,9 @@ never builds one. In JSON, `judge_calls` carries `max`, `meters`, `unknown_cost`
 
 `plan probe` takes `--safety` and `--allow-destructive`, with the same meaning
 they have on `probe`. They are not decoration: the runner refuses a rule that
-reaches further than the run permits, and until 0.7.1 the plan did not apply that
-check — so pricing a `--safety passive` probe listed every active rule that run
-would go on to refuse. The selection is now literally the runner's, called from
-one place, so a second copy cannot drift from the first.
+reaches further than the run permits, and `plan probe` uses that same selection
+logic so pricing a `--safety passive` probe only counts rules the run will
+actually execute.
 
 ```bash
 guardana plan probe --url https://api.example.com --model m --safety passive
@@ -238,7 +240,7 @@ guardana plan probe --a2a https://agent.example.com
 ```
 
 ```text
-3 rule(s) would run, 27 skipped.
+3 rule(s) would run, 28 skipped.
 requests: at least 3, at most 14
 ```
 

@@ -20,9 +20,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.core.report import ShortfallKind
 from guardana.core.rule import RuleContext
 from guardana.core.target import ArtifactTarget
+from guardana.rules.supply_chain import pickle_opcode
 from guardana.rules.supply_chain.pickle_opcode import PickleOpcodeRule
 
 _EXTENSION_CODES = {
@@ -44,11 +46,11 @@ def _stream(code: bytes) -> bytes:
     return b"\x80\x02" + code + b"."
 
 
-def _zip(members: dict[str, bytes]) -> bytes:
+def _zip(members: dict[str, bytes], compression: int = zipfile.ZIP_STORED) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, data in members.items():
-            archive.writestr(name, data)
+            write_entry(archive, name, data)
     return buffer.getvalue()
 
 
@@ -213,6 +215,15 @@ def test_tensor_bytes_after_a_complete_pickle_stay_data_when_they_hold_an_extens
     assert _unread(ctx) == []
 
 
+def test_bytes_after_a_complete_pickle_that_run_short_of_operands_stay_data(
+    tmp_path: Path,
+) -> None:
+    findings, ctx = _run(tmp_path, "model.pkl", pickle.dumps({}, protocol=2) + b"\x93")
+
+    assert findings == []
+    assert _unread(ctx) == []
+
+
 _HEADERLESS_FIRST = b"I1\n." + _stream(_EXTENSION_CODES["EXT1"])
 
 
@@ -330,13 +341,78 @@ def test_a_headerless_extension_code_in_a_pickle_torch_reads_after_its_magic_is_
     assert _unread(ctx) == [str(tmp_path / name)]
 
 
-def test_extension_shaped_bytes_in_legacy_storage_data_stay_quiet(tmp_path: Path) -> None:
-    content = (
-        _LEGACY_MAGIC_PICKLE
-        + b"".join(_LEGACY_FOLLOWING)
-        + (3).to_bytes(8, "little")
-        + b"\x82\x01.\x80\x01\x82\x01."
-    )
+@pytest.mark.parametrize("name", ["model.pt", "pytorch_model.bin"])
+@pytest.mark.parametrize("framed", [1, 2], ids=["protocol number", "system info"])
+def test_an_extension_code_in_the_pickle_a_longer_frame_ends_at_is_unscanned(
+    tmp_path: Path, name: str, framed: int
+) -> None:
+    """The frame the magic number opens goes on over the pickles `torch.load` reads next."""
+    following = [b"M\xe9\x03.", b"}.", b"\x82\x01.", b"]."]
+    first = b"\x8a\x0a" + _MAGIC + b"." + b"".join(following[:framed])
+    content = b"\x95" + len(first).to_bytes(8, "little") + first + b"".join(following[framed:])
+
+    findings, ctx = _run(tmp_path, name, content + (1).to_bytes(8, "little") + bytes(4))
+
+    assert [title for title, _summary in findings] == [_UNSCANNED]
+    assert _unread(ctx) == [str(tmp_path / name)]
+
+
+@pytest.mark.parametrize("name", ["model.pkl", "weights.bin", "model.pt"])
+@pytest.mark.parametrize("header", [b"", b"\x80\x04"], ids=["headerless", "protocol 4"])
+def test_an_import_behind_an_extension_code_in_the_second_pickle_is_flagged(
+    tmp_path: Path, name: str, header: bytes
+) -> None:
+    findings, _ctx = _run(tmp_path, name, header + b"K\x01.\x82\x070cos\ngetcwd\n)R.")
+
+    assert "Dangerous pickle opcode (arbitrary code on load)" in [title for title, _ in findings]
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "pytorch_model.bin", "model.pkl"])
+@pytest.mark.parametrize(
+    ("rest", "behind"),
+    [
+        pytest.param(b"\xff\xff", b"cos\ngetcwd\n)R.", id="refused"),
+        pytest.param(b"N0N", b"X\xff\xff\xff\x7f", id="cut in a string"),
+    ],
+)
+def test_a_stop_inside_a_frame_behind_an_extension_code_is_not_clean(
+    tmp_path: Path, name: str, rest: bytes, behind: bytes
+) -> None:
+    """The next load goes on in the frame or where it ends, however the first reading ends."""
+    framed = b"K\x01." + rest
+    content = b"\x82\x07\x95" + len(framed).to_bytes(8, "little") + framed + behind
+
+    findings, _ctx = _run(tmp_path, name, content)
+
+    assert findings
+
+
+@pytest.mark.parametrize(
+    "before",
+    [b"\x80\x04", _LEGACY_MAGIC_PICKLE + b"".join(_LEGACY_FOLLOWING[:2])],
+    ids=["protocol 4", "read by torch after its magic"],
+)
+def test_an_extension_code_in_a_pickle_that_breaks_behind_it_is_unscanned(
+    tmp_path: Path, before: bytes
+) -> None:
+    """The unpickler imported what the code names by the time it gets to the broken byte."""
+    findings, ctx = _run(tmp_path, "pytorch_model.bin", before + b"\x82\x07\xff")
+
+    assert findings == [(_UNSCANNED, _RAW_EXTENSION)]
+    assert _unread(ctx) == [str(tmp_path / "pytorch_model.bin")]
+
+
+@pytest.mark.parametrize(
+    "storage",
+    [
+        pytest.param((3).to_bytes(8, "little") + b"\x82\x01.\x80\x01\x82\x01.", id="in the values"),
+        pytest.param(b"\x82\x07.".ljust(8, b"\0") + bytes(16), id="in the count of values"),
+    ],
+)
+def test_extension_shaped_bytes_in_legacy_storage_data_stay_quiet(
+    tmp_path: Path, storage: bytes
+) -> None:
+    content = _LEGACY_MAGIC_PICKLE + b"".join(_LEGACY_FOLLOWING) + storage
 
     findings, ctx = _run(tmp_path, "model.pt", content)
 
@@ -462,9 +538,17 @@ def test_a_file_named_as_a_pickle_says_it_uses_an_extension_code_without_a_moder
         ("model.sav", gzip.compress(_unheaded(b"\x80\x00"))),
         ("bundle.zip", _zip({"weights.bin": _unheaded(b"\x80\x01")})),
         ("bundle.zip", _zip({"README": b"text", "blob": _unheaded(b"\x80\x01")})),
+        ("bundle.zip", _zip({"README": b"text", "blob": _unheaded(b"")})),
         ("bundle.tar", _tar({"model.bin": _unheaded(b"\x80\x00")})),
     ],
-    ids=["bin", "compressed-sav", "zip-sniffed-member", "zip-unnamed-member", "tar-sniffed-member"],
+    ids=[
+        "bin",
+        "compressed-sav",
+        "zip-sniffed-member",
+        "zip-unnamed-member",
+        "zip-unnamed-member-without-proto",
+        "tar-sniffed-member",
+    ],
 )
 def test_a_sniffed_file_that_opens_with_any_proto_opcode_is_a_pickle_for_an_extension_code(
     tmp_path: Path, name: str, content: bytes
@@ -481,7 +565,7 @@ def test_a_sniffed_file_that_opens_with_any_proto_opcode_is_a_pickle_for_an_exte
         ("pytorch_model.bin", _NO_STOP),
         ("model.sav", gzip.compress(_NO_STOP)),
         ("bundle.zip", _zip({"weights.bin": _NO_STOP})),
-        ("bundle.zip", _zip({"README": b"text", "blob": _unheaded(b"")})),
+        ("bundle.zip", _zip({"README": b"text", "blob.txt": _unheaded(b"")})),
         ("bundle.tar", _tar({"model.bin": _NO_STOP})),
         (
             "model.pt",
@@ -511,7 +595,7 @@ def test_a_sniffed_file_that_opens_with_any_proto_opcode_is_a_pickle_for_an_exte
         "bin",
         "compressed-sav",
         "zip-sniffed-member",
-        "zip-unnamed-member",
+        "zip-text-member",
         "tar-sniffed-member",
         "checkpoint-extra-member",
         "tensor-storage",
@@ -664,6 +748,78 @@ def test_a_sniffed_stream_that_never_calls_what_an_extension_code_named_stays_qu
     assert _unread(ctx) == []
 
 
+@pytest.mark.parametrize("later", [{}, {"z.pkl": b"\x80\x02N."}], ids=["alone", "before-another"])
+def test_a_sniffed_member_that_outlasts_the_archive_bound_past_an_extension_code_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, later: dict[str, bytes]
+) -> None:
+    """Opcodes past the code that outlast the bound may hide what shows the code was real."""
+    monkeypatch.setattr(pickle_opcode, "_ARCHIVE_OPCODE_FLOOR", 2000)
+    member = b"\x82\x01" + b"N0" * 3000 + b"cos\nsystem\n."
+    archive = _zip({"weights.bin": member, **later}, zipfile.ZIP_DEFLATED)
+
+    findings, ctx = _run(tmp_path, "bundle.zip", archive)
+
+    assert findings == [
+        (
+            _UNSCANNED,
+            f"zip members hold more than {2000 + len(archive)} pickle opcodes, the bound for "
+            "an archive of this size; weights.bin and the members after it not scanned",
+        )
+    ]
+    assert _unread(ctx) == [str(tmp_path / "bundle.zip")]
+
+
+def test_a_sniffed_file_whose_import_lies_past_its_first_bytes_is_read_on_past_a_code(
+    tmp_path: Path,
+) -> None:
+    """The bytes read to sniff a file can end before the import that shows a pickle."""
+    filler = b"N0" * (pickle_opcode._BIN_PROBE_BYTES // 2)
+    content = b"\x82\x01" + filler + b"cos\nsystem\n."
+
+    findings, ctx = _run(tmp_path, "weights.bin", content)
+
+    critical = "Dangerous pickle opcode (arbitrary code on load)"
+    assert [title for title, _summary in findings] == [critical, _UNSCANNED]
+    assert _unread(ctx) == [str(tmp_path / "weights.bin")]
+
+
+_HIDDEN_PAST_A_CODE = {
+    "crossed-frame": b"\x82\x010\x95" + (2).to_bytes(8, "little") + b"cos\nsystem\n(Vid\ntR.",
+    "hidden-operands": b"\x82\x01N\x93.",
+}
+
+
+_READ_BY_CONTENT: dict[str, tuple[str, _Wrap]] = {
+    "bin": ("weights.bin", lambda stream: stream),
+    "dat": ("weights.dat", lambda stream: stream),
+    "no-suffix": ("weights", lambda stream: stream),
+    "zip-member": ("bundle.zip", lambda stream: _zip({"weights.bin": stream})),
+}
+
+
+@pytest.mark.parametrize("stream", _HIDDEN_PAST_A_CODE.values(), ids=_HIDDEN_PAST_A_CODE)
+@pytest.mark.parametrize(("name", "wrap"), _READ_BY_CONTENT.values(), ids=_READ_BY_CONTENT)
+def test_a_sniffed_stream_that_hides_what_follows_an_extension_code_is_unscanned(
+    tmp_path: Path, name: str, wrap: _Wrap, stream: bytes
+) -> None:
+    """A frame the stream crosses, or an import whose operands it hides, past the code."""
+    findings, ctx = _run(tmp_path, name, wrap(stream))
+
+    assert [title for title, _summary in findings] == [_UNSCANNED]
+    assert _unread(ctx) == [str(tmp_path / name)]
+
+
+@pytest.mark.parametrize(("name", "wrap"), _READ_BY_CONTENT.values(), ids=_READ_BY_CONTENT)
+def test_a_sniffed_stream_whose_import_after_an_extension_code_lacks_operands_stays_data(
+    tmp_path: Path, name: str, wrap: _Wrap
+) -> None:
+    """Random bytes end this way, and an unpickler refuses the stream there."""
+    findings, ctx = _run(tmp_path, name, wrap(b"\x82\x01\x93" + bytes(range(256))))
+
+    assert findings == []
+    assert _unread(ctx) == []
+
+
 @pytest.mark.parametrize("seed", range(64))
 def test_tensor_values_in_a_sniffed_file_stay_quiet(tmp_path: Path, seed: int) -> None:
     values = [math.sin(seed * 7919 + n * n) * (1 + n % 5) for n in range(1024)]
@@ -708,10 +864,11 @@ def test_a_member_named_as_a_pickle_only_by_its_unicode_path_is_read_as_one(
         (
             _UNSCANNED,
             "zip member is a pickle that names a callable by an extension-registry code "
-            "this scanner cannot resolve (blob)",
+            f"this scanner cannot resolve ({name})",
         )
+        for name in ("blob", "model.pkl")
     ]
-    assert _unread(ctx) == [str(tmp_path / "bundle.zip")]
+    assert _unread(ctx) == [str(tmp_path / "bundle.zip")] * 2
 
 
 @pytest.mark.parametrize("header", [b"\x80\x00", b"\x80\x01"], ids=["protocol-0", "protocol-1"])

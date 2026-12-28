@@ -13,6 +13,7 @@ from guardana.cli._exit import refuse_invalid_profile, refuse_unenforceable_budg
 from guardana.cli._formats import FORMAT_HELP
 from guardana.cli._output import refuse_incomparable_output
 from guardana.cli._outputs import select_outputs
+from guardana.cli._paths import refuse_an_uninspectable_destination
 from guardana.cli._plugins import (
     AllowPluginOption,
     PluginsOption,
@@ -27,8 +28,9 @@ from guardana.cli._sidecar import (
     refuse_writing_over_an_input,
     refuse_writing_over_named_inputs,
 )
+from guardana.cli._stderr import say, say_lines
 from guardana.cli.exit_codes import ExitCode
-from guardana.cli.plan import judge_traffic, recorded_target_or_exit
+from guardana.cli.plan import RUN_DIGEST_FLAG, judge_traffic, recorded_target_or_exit
 from guardana.core.budget import BudgetExhausted
 from guardana.core.evaluator.config import safe_url
 from guardana.core.profile import Profile, ProfileError
@@ -102,12 +104,21 @@ def grade(  # noqa: PLR0913, PLR0917 — Typer surface
     ] = None,
     plugins: PluginsOption = None,
     allow_plugin: AllowPluginOption = None,
+    require_run_digest: Annotated[
+        bool,
+        typer.Option(
+            RUN_DIGEST_FLAG,
+            help="Refuse a recording, before grading, unless a saved run beside it "
+            "(<stem>.json, then <stem>) records its exact digest. Exits 3.",
+        ),
+    ] = False,
 ) -> None:
     """Grade the answers a recording holds with your rules, sending nothing to the target."""
     refuse_incomparable_output(output, format)
     refuse_writing_over_an_input(output, [recording], what="the recording being graded")
     refuse_writing_over_an_input(output, [profile, *rules])
     refuse_writing_over_named_inputs(output, rule_flag_inputs(rules))
+    refuse_an_uninspectable_destination(output, "the report")
     prof = resolve_profile(profile, preset)
     refuse_writing_over_named_inputs(output, profile_file_inputs(prof))
     prof = replace(
@@ -137,7 +148,7 @@ def grade(  # noqa: PLR0913, PLR0917 — Typer surface
     load_custom_rules(registry, prof, rules)
     registry.apply_trials(prof.trials)
     calibrations = calibrations_or_exit(prof)
-    target = recorded_target_or_exit(recording)
+    target = recorded_target_or_exit(recording, require_run_digest=require_run_digest)
     _declare(target, registry, prof)
     verifier = Verifier(
         trust=resolved.trust,
@@ -149,7 +160,7 @@ def grade(  # noqa: PLR0913, PLR0917 — Typer surface
     )
     verification = run_judged(lambda: _graded(lambda: verifier.run(target, source=detect_source())))
     for stop in verification.judge_stops:
-        typer.echo(f"warning: {stop}", err=True)
+        say(f"warning: {stop}")
     _note_unanswered(verification)
     outputs.write(verification, output)
     outputs.end(verification)
@@ -165,11 +176,10 @@ def _declare(target: RecordedTarget, registry: Registry, profile: Profile) -> No
     origin = recording.origin
     if origin is not None and (origin.stopped_by is not None or origin.gate == "indeterminate"):
         reason = origin.stopped_by or "an indeterminate gate"
-        typer.echo(
+        say(
             f"note: {recording.identity} comes from run {origin.run_id}, which ended with "
             f"{reason}; a rule it planned and never asked is an error here, and a reply it "
-            f"never received is an ungraded trial",
-            err=True,
+            f"never received is an ungraded trial"
         )
     lines = judge_traffic(registry, profile, target)
     if not lines:
@@ -179,16 +189,13 @@ def _declare(target: RecordedTarget, registry: Registry, profile: Profile) -> No
         for name, config in sorted(profile.evaluator_config.items())
         if "endpoint" in config
     ]
-    typer.echo(
-        "\n".join(
-            [
-                "grade: no request reaches the target; the judges configured under "
-                "evaluators: are called",
-                *endpoints,
-                *lines,
-            ]
-        ),
-        err=True,
+    say_lines(
+        [
+            "grade: no request reaches the target; the judges configured under "
+            "evaluators: are called",
+            *endpoints,
+            *lines,
+        ]
     )
 
 
@@ -200,11 +207,10 @@ def _note_unanswered(verification: Verification) -> None:
         if skip.reason is SkipReason.NOT_RECORDED
     ]
     if unanswered:
-        typer.echo(
+        say(
             f"note: {len(unanswered)} selected rule(s) were skipped because the recording "
             f"answers none of their questions; select the rules it answers with "
-            f"rules.include, and --preset release refuses a run that skips any",
-            err=True,
+            f"rules.include, and --preset release refuses a run that skips any"
         )
 
 
@@ -213,7 +219,7 @@ def _graded(run: Callable[[], Verification]) -> Verification:
     try:
         return run()
     except RecordingRefusedError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     except UnenforceableBudgetError as exc:
         raise refuse_unenforceable_budget(exc) from exc

@@ -12,6 +12,8 @@ to check — no `gh`, no run to look at, a signature that does not verify — st
 """
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +22,8 @@ import pytest
 
 import bump_version
 import release
+
+_REPO = Path(__file__).resolve().parents[2]
 
 _COMMIT = "cafebabe1234"
 
@@ -264,6 +268,8 @@ def _cut(  # noqa: PLR0913 — each keyword is one answer the fake world gives
     monkeypatch.setattr(release, "_preflight", lambda branch: calls.append(["<preflight>", branch]))
     monkeypatch.setattr(release, "_gate", lambda: None)
     monkeypatch.setattr(release, "_check_reference_pack", lambda: None)
+    monkeypatch.setattr(release, "_check_availability_markers", lambda: None)
+    monkeypatch.setattr(release, "_check_atlas_pin", lambda: None)
     monkeypatch.setattr(release, "_roll_changelog", lambda version, title, dry_run: None)
     monkeypatch.setattr(release, "_await_required_checks", _checks)
     monkeypatch.setattr(release, "_await_green_ci", _ci)
@@ -569,13 +575,13 @@ _UNSHOWN_CHECKS: list[str | Exception] = [
         "read-failed",
     ],
 )
-def test_a_checks_watch_dropped_twice_on_an_unshown_state_stops_without_merging(
+def test_a_dropped_checks_watch_on_a_state_never_shown_final_stops_without_merging(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     clock: _Clock,
     state: str | Exception,
 ) -> None:
-    """Checks never shown to pass are not called passed, nor called failed."""
+    """Checks never shown to pass are not called passed, nor called failed, and the wait ends."""
     calls = _publish_world(monkeypatch, {_CHECKS_WATCH: [_DROPPED], _CHECKS_READ: [state]})
 
     with pytest.raises(SystemExit):
@@ -585,28 +591,67 @@ def test_a_checks_watch_dropped_twice_on_an_unshown_state_stops_without_merging(
     assert "the required checks of pull request #190 could not be watched to the end" in err
     assert "were not shown to pass" in err
     assert "did not pass" not in err
-    assert _count(calls, _CHECKS_WATCH) == 2
+    assert _count(calls, _CHECKS_WATCH) == 1
+    assert _count(calls, _CHECKS_READ) == release._STATE_FINAL_WITHIN_S // release._STATE_POLL_S + 1
     assert not [
         cmd for cmd in calls if cmd[:3] == ["gh", "pr", "merge"] or cmd[:2] == ["git", "tag"]
     ]
 
 
-def test_a_checks_watch_dropped_once_goes_on_when_the_retry_finishes(
+def test_a_checks_watch_that_cannot_start_stops_without_merging(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], clock: _Clock
+) -> None:
+    """A missing `gh` showed nothing, so the checks are not read as passed, however they stand."""
+    calls = _publish_world(
+        monkeypatch,
+        {_CHECKS_WATCH: [FileNotFoundError("gh")], _CHECKS_READ: [_checks("pass", "pass")]},
+    )
+
+    with pytest.raises(SystemExit):
+        release._publish("release/v0.1.1", "v0.1.1", "0.1.1")
+
+    assert "could not be watched to the end" in capsys.readouterr().err
+    assert _count(calls, _CHECKS_READ) == 0
+    assert not [
+        cmd for cmd in calls if cmd[:3] == ["gh", "pr", "merge"] or cmd[:2] == ["git", "tag"]
+    ]
+
+
+def test_a_dropped_checks_watch_goes_on_once_the_pending_checks_read_passed(
     monkeypatch: pytest.MonkeyPatch, clock: _Clock
 ) -> None:
     calls = _scripted(
         monkeypatch,
         {
             ("gh", "run", "list"): ["77\n"],
-            _CHECKS_WATCH: [_DROPPED, ""],
-            _CHECKS_READ: [_checks("pass", "pending")],
+            _CHECKS_WATCH: [_DROPPED],
+            _CHECKS_READ: [_checks("pass", "pending"), _DROPPED, _checks("pass", "pass")],
         },
     )
 
     release._await_required_checks("190", _HEAD)
 
-    assert _count(calls, _CHECKS_WATCH) == 2
-    assert calls[-1] == list(_CHECKS_WATCH)
+    assert _count(calls, _CHECKS_WATCH) == 1
+    assert _count(calls, _CHECKS_READ) == 3
+    assert clock.slept[-2:] == [release._STATE_POLL_S] * 2
+
+
+def test_a_dropped_checks_watch_stops_as_failed_when_pending_checks_then_fail(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], clock: _Clock
+) -> None:
+    _scripted(
+        monkeypatch,
+        {
+            ("gh", "run", "list"): ["77\n"],
+            _CHECKS_WATCH: [_DROPPED],
+            _CHECKS_READ: [_checks("pass", "pending"), _checks("pass", "fail")],
+        },
+    )
+
+    with pytest.raises(SystemExit):
+        release._await_required_checks("190", _HEAD)
+
+    assert "the required checks of pull request #190 did not pass" in capsys.readouterr().err
 
 
 def test_a_dropped_ci_watch_goes_on_when_the_run_reads_green(
@@ -666,13 +711,13 @@ _UNSHOWN_RUNS: list[str | Exception] = [
     _UNSHOWN_RUNS,
     ids=["in-progress", "queued", "no-status", "empty", "not-json", "list", "read-failed"],
 )
-def test_a_ci_watch_dropped_twice_on_an_unshown_state_stops_without_a_tag(
+def test_a_dropped_ci_watch_on_a_run_never_shown_final_stops_without_a_tag(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     clock: _Clock,
     state: str | Exception,
 ) -> None:
-    """A run never shown to be green is not called green, nor called red."""
+    """A run never shown to be green is not called green, nor called red, and the wait ends."""
     calls = _publish_world(monkeypatch, {_RUN_WATCH: [_DROPPED], _RUN_READ: [state]})
 
     with pytest.raises(SystemExit):
@@ -682,27 +727,28 @@ def test_a_ci_watch_dropped_twice_on_an_unshown_state_stops_without_a_tag(
     assert "CI run 42 could not be watched to the end; it was not shown to be green" in err
     assert "is not green" not in err
     assert _count(calls, ("gh", "pr", "merge")) == 1
-    assert _count(calls, _RUN_WATCH) == 2
+    assert _count(calls, _RUN_WATCH) == 1
+    assert _count(calls, _RUN_READ) == release._STATE_FINAL_WITHIN_S // release._STATE_POLL_S + 1
     assert not [cmd for cmd in calls if cmd[:2] == ["git", "tag"]]
     assert _TAG_PUSH not in calls
 
 
-def test_a_ci_watch_dropped_once_goes_on_when_the_retry_finishes(
+def test_a_dropped_ci_watch_goes_on_once_the_running_run_reads_green(
     monkeypatch: pytest.MonkeyPatch, clock: _Clock
 ) -> None:
     calls = _scripted(
         monkeypatch,
         {
             ("gh", "run", "list"): ["42\n"],
-            _RUN_WATCH: [_DROPPED, ""],
-            _RUN_READ: [_run_state("in_progress", "")],
+            _RUN_WATCH: [_DROPPED],
+            _RUN_READ: [_run_state("in_progress", ""), _run_state("completed", "success")],
         },
     )
 
     release._await_green_ci(_COMMIT)
 
-    assert _count(calls, _RUN_WATCH) == 2
-    assert calls[-1] == list(_RUN_WATCH)
+    assert _count(calls, _RUN_WATCH) == 1
+    assert _count(calls, _RUN_READ) == 2
 
 
 @pytest.mark.parametrize("answer", ["", "OPEN\n\n"], ids=["unreadable", "open"])
@@ -856,6 +902,106 @@ def test_a_free_release_branch_passes_the_preflight(monkeypatch: pytest.MonkeyPa
     )
 
     release._preflight("release/v0.1.1")
+
+
+_DATABASE_VARIABLES = (
+    "GUARDANA_TEST_DATABASE_URL",
+    "GUARDANA_REQUIRE_POSTGRES",
+    "GUARDANA_REQUIRE_PG_TOOLS",
+)
+
+
+def _gate_world(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    docker: Exception | None = None,
+    missing: str = "",
+    environments: list[dict[str, str]] | None = None,
+) -> list[list[str]]:
+    """Record the gate's commands, and into `environments` the database variables each saw.
+
+    `docker` is what starting the database raises.
+    """
+    calls: list[list[str]] = []
+    for name in _DATABASE_VARIABLES:
+        # Set first so the monkeypatch puts back whatever the gate writes.
+        monkeypatch.setenv(name, "")
+
+    def _fake(cmd: list[str], **_: bool) -> str:
+        calls.append(cmd)
+        if environments is not None:
+            environments.append({name: os.environ[name] for name in _DATABASE_VARIABLES})
+        if cmd[0] == "docker" and docker is not None:
+            raise docker
+        return ""
+
+    monkeypatch.setattr(release, "_run", _fake)
+    monkeypatch.setattr(shutil, "which", lambda tool: None if tool == missing else f"/bin/{tool}")
+    return calls
+
+
+def test_the_gate_starts_the_test_database_and_refuses_its_skip_before_any_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no database every collector test skips; CI refuses that skip and so does the release."""
+    environments: list[dict[str, str]] = []
+    calls = _gate_world(monkeypatch, environments=environments)
+
+    release._gate()
+
+    assert calls[0] == [
+        "docker",
+        "compose",
+        "-f",
+        "deploy/docker-compose.dev.yml",
+        "up",
+        "-d",
+        "--wait",
+    ]
+    seen_by_pytest = environments[calls.index(["uv", "run", "pytest"])]
+    assert seen_by_pytest["GUARDANA_REQUIRE_POSTGRES"] == "1"
+    assert seen_by_pytest["GUARDANA_REQUIRE_PG_TOOLS"] == "1"
+    assert seen_by_pytest["GUARDANA_TEST_DATABASE_URL"].endswith("@127.0.0.1:55439/guardana_test")
+
+
+@pytest.mark.parametrize(
+    ("raised", "reason"),
+    [
+        (
+            subprocess.CalledProcessError(
+                1, ["docker"], stderr="Cannot connect to the Docker daemon\n"
+            ),
+            "Cannot connect to the Docker daemon",
+        ),
+        (FileNotFoundError(2, "No such file or directory", "docker"), "No such file"),
+    ],
+)
+def test_a_test_database_that_does_not_start_stops_the_release_before_any_check(
+    monkeypatch: pytest.MonkeyPatch, raised: Exception, reason: str
+) -> None:
+    calls = _gate_world(monkeypatch, docker=raised)
+
+    with pytest.raises(SystemExit) as refused:
+        release._gate()
+
+    assert "test database did not start" in str(refused.value.code)
+    assert reason in str(refused.value.code)
+    assert [cmd[0] for cmd in calls] == ["docker"]
+    assert os.environ["GUARDANA_REQUIRE_POSTGRES"] == ""
+
+
+@pytest.mark.parametrize("tool", ["pg_dump", "pg_restore"])
+def test_missing_postgresql_client_tools_stop_the_release_before_any_check(
+    monkeypatch: pytest.MonkeyPatch, tool: str
+) -> None:
+    """Without them the backup and restore tests skip, which CI refuses as well."""
+    calls = _gate_world(monkeypatch, missing=tool)
+
+    with pytest.raises(SystemExit) as refused:
+        release._gate()
+
+    assert f"{tool} not on PATH" in str(refused.value.code)
+    assert calls == []
 
 
 def test_the_release_stages_exactly_the_paths_it_wrote(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1154,6 +1300,7 @@ def test_the_surface_check_runs_before_the_gate(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(release, "_preflight", lambda branch: order.append("preflight"))
     monkeypatch.setattr(release, "_check_surface", order.append)
     monkeypatch.setattr(release, "_check_reference_pack", lambda: None)
+    monkeypatch.setattr(release, "_check_atlas_pin", lambda: None)
 
     def _gate() -> None:
         order.append("gate")
@@ -1275,6 +1422,7 @@ def test_the_pre_1_0_statement_refuses_a_dry_run_before_the_gate(
     monkeypatch.setattr(release, "_preflight", lambda branch: None)
     monkeypatch.setattr(release, "_check_surface", lambda version: None)
     monkeypatch.setattr(release, "_check_reference_pack", lambda: None)
+    monkeypatch.setattr(release, "_check_atlas_pin", lambda: None)
     monkeypatch.setattr(release, "_gate", lambda: ran.append("gate"))
 
     with pytest.raises(SystemExit) as refused:
@@ -1388,6 +1536,7 @@ def test_the_reference_pack_check_runs_before_the_gate(monkeypatch: pytest.Monke
     monkeypatch.setattr(release, "_preflight", lambda branch: None)
     monkeypatch.setattr(release, "_check_surface", lambda version: None)
     monkeypatch.setattr(release, "_check_reference_pack", lambda: order.append("pack"))
+    monkeypatch.setattr(release, "_check_atlas_pin", lambda: order.append("atlas"))
 
     def _gate() -> None:
         order.append("gate")
@@ -1398,7 +1547,7 @@ def test_the_reference_pack_check_runs_before_the_gate(monkeypatch: pytest.Monke
     with pytest.raises(SystemExit):
         release.main(["patch", "--title", "fixes"])
 
-    assert order == ["pack", "gate"]
+    assert order == ["pack", "atlas", "gate"]
 
 
 # Records and prose that name the command without running it.
@@ -1496,3 +1645,81 @@ def test_a_release_without_a_one_line_title_stops_before_anything_runs(
         release.main(argv)
 
     assert calls == []
+
+
+def _checked(code: int, output: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess(["uv"], code, stdout=output, stderr="")
+
+
+@pytest.mark.parametrize("code", [1, 2])
+def test_a_stale_or_unchecked_atlas_pin_warns_and_the_release_goes_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+) -> None:
+    lines = "STALE: newer release 2027.01\nCURRENT: the file matches\n"
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: _checked(code, lines))
+
+    release._check_atlas_pin()
+
+    out = capsys.readouterr().out
+    assert "warning: ATLAS pin: STALE: newer release 2027.01" in out
+    assert "warning: ATLAS pin: CURRENT: the file matches" in out
+
+
+def test_a_silent_failure_of_the_atlas_check_still_warns(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: _checked(2, ""))
+
+    release._check_atlas_pin()
+
+    assert "warning: ATLAS pin: no output" in capsys.readouterr().out
+
+
+def test_a_current_atlas_pin_prints_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: _checked(0, "CURRENT: ok\n"))
+
+    release._check_atlas_pin()
+
+    assert capsys.readouterr().out == "  ATLAS pin current\n"
+
+
+def _tracked(root: Path, name: str, text: str) -> None:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    subprocess.run(["git", "add", name], cwd=root, check=True)  # noqa: S603, S607
+
+
+@pytest.fixture
+def marked_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)  # noqa: S607
+    for name in release._MARKED_PATHS:
+        _tracked(tmp_path, name if "." in name else f"{name}/page.md", "nothing here\n")
+    policy = (_REPO / "docs" / "compatibility.md").read_text(encoding="utf-8")
+    _tracked(tmp_path, "docs/compatibility.md", policy)
+    monkeypatch.setattr(release, "_ROOT", tmp_path)
+    return tmp_path
+
+
+def test_the_policy_may_explain_the_availability_marker(marked_tree: Path) -> None:
+    release._check_availability_markers()
+
+
+@pytest.mark.parametrize("name", ["docs/usage.md", "packages/a/b.py", "schemas/x.json"])
+def test_an_item_still_marked_as_unreleased_stops_the_release(marked_tree: Path, name: str) -> None:
+    _tracked(marked_tree, name, "one\n`Added in Guardana Unreleased`\n")
+
+    with pytest.raises(SystemExit, match=f"{name}:2"):
+        release._check_availability_markers()
+
+
+def test_a_marker_search_that_fails_stops_the_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "_ROOT", tmp_path)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+    with pytest.raises(SystemExit, match="could not search"):
+        release._check_availability_markers()

@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from guardana.cli._paths import inspect_or_exit
 from guardana.cli._plugins import resolve_trust
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.dataset import DatasetCase, DatasetError, read_dataset_text, render_case
 from guardana.core.fingerprint import digest_of
@@ -122,17 +124,16 @@ def add(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; the comman
         promotion = promote(suite, promoted_case(recording, exchange, reviewed), version)
         proof = _proof(promotion)
     except (_Refused, PromotionRefusedError) as exc:
-        typer.echo(f"error: {_escaped(str(exc))}", err=True)
+        say(f"error: {_escaped(str(exc))}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from None
     for text in _describe(suite, recording, exchange, promotion, proof, full=full):
         typer.echo(text)
     breach = proof.breach
     if breach is not None:
-        typer.echo(
+        say(
             f"refused: the expectation does not separate the two replies "
             f"({proof.describe()}); a pair holds only when observed fails and accepted passes. "
-            f"Nothing was written.",
-            err=True,
+            f"Nothing was written."
         )
         raise typer.Exit(code=_BREACH_EXIT[breach])
     if not write:
@@ -141,7 +142,7 @@ def add(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; the comman
     try:
         _write_atomically(suite, promotion.text)
     except _Refused as exc:
-        typer.echo(f"error: {_escaped(str(exc))}", err=True)
+        say(f"error: {_escaped(str(exc))}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from None
     typer.echo(
         f"wrote {suite.dataset_path}: {promotion.dataset.identity}, case on line "
@@ -161,7 +162,7 @@ def list_cases(
     try:
         recording = _recording(recording_path)
     except _Refused as exc:
-        typer.echo(f"error: {_escaped(str(exc))}", err=True)
+        say(f"error: {_escaped(str(exc))}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from None
     full = show or _terminal()
     for exchange in recording.exchanges:
@@ -187,7 +188,9 @@ def _terminal() -> bool:
 
 def _writable_suite(path: Path) -> SuiteFile:
     """Open the suite at `path`, refusing one Guardana may not or cannot rewrite."""
-    if path.suffix not in {".yaml", ".yml"} or not path.is_file():
+    found = inspect_or_exit(path, "nothing was written")
+    regular = found is not None and stat.S_ISREG(found.st_mode)
+    if path.suffix not in {".yaml", ".yml"} or not regular:
         raise _Refused(f"{path} is not a YAML suite file")
     if _installed(path):
         raise _Refused(

@@ -1213,6 +1213,19 @@
         ],
         "required": false,
         "secondary_opts": []
+      },
+      {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_run_digest",
+        "opts": [
+          "--require-run-digest"
+        ],
+        "required": false,
+        "secondary_opts": []
       }
     ],
     "guardana import-observations": [
@@ -2028,6 +2041,19 @@
         "secondary_opts": []
       },
       {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_origin_check",
+        "opts": [
+          "--require-origin-check"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
         "flag": false,
         "has_default": false,
         "hidden": false,
@@ -2088,6 +2114,32 @@
         "name": "fixtures",
         "opts": [
           "--fixtures"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_auth",
+        "opts": [
+          "--require-auth"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_key_check",
+        "opts": [
+          "--require-key-check"
         ],
         "required": false,
         "secondary_opts": []
@@ -2526,6 +2578,32 @@
         "secondary_opts": []
       },
       {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_auth",
+        "opts": [
+          "--require-auth"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_key_check",
+        "opts": [
+          "--require-key-check"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
         "flag": false,
         "has_default": false,
         "hidden": false,
@@ -2703,6 +2781,19 @@
         "name": "mcp_registry_entry",
         "opts": [
           "--mcp-registry-entry"
+        ],
+        "required": false,
+        "secondary_opts": []
+      },
+      {
+        "flag": true,
+        "has_default": true,
+        "hidden": false,
+        "kind": "option",
+        "multiple": false,
+        "name": "require_origin_check",
+        "opts": [
+          "--require-origin-check"
         ],
         "required": false,
         "secondary_opts": []
@@ -3790,6 +3881,7 @@
   "constants": {
     "guardana.cli._artifact.ARTIFACT_SCHEMA_VERSION": 1,
     "guardana.cli.plan.PLAN_SCHEMA_VERSION": 4,
+    "guardana.core.calibration.corpus.CORPUS_SCHEMA_VERSION": 1,
     "guardana.core.calibration.store.STORE_SCHEMA_VERSION": 2,
     "guardana.core.contract.load.MIGRATABLE_VERSIONS": [],
     "guardana.core.contract.model.CONTRACT_SCHEMA_VERSION": 1,
@@ -3806,7 +3898,7 @@
     "guardana.core.entrypoints.TARGET_GROUP": "guardana.targets",
     "guardana.core.entrypoints.TAXONOMY_GROUP": "guardana.taxonomies",
     "guardana.core.fixtures.FIXTURES_SCHEMA_VERSION": 1,
-    "guardana.core.manifest.model.MANIFEST_SCHEMA_VERSION": 18,
+    "guardana.core.manifest.model.MANIFEST_SCHEMA_VERSION": 19,
     "guardana.core.output.OUTPUT_API_VERSION": 1,
     "guardana.core.output.SUPPORTED_OUTPUT_API_VERSIONS": [
       1
@@ -3827,7 +3919,7 @@
       3
     ],
     "guardana.core.recording.RECORDING_FORMAT": 3,
-    "guardana.core.report.baseline.BASELINE_VERSION": 2,
+    "guardana.core.report.baseline.BASELINE_VERSION": 3,
     "guardana.core.report.load.MIGRATABLE_VERSIONS": [
       1,
       2,
@@ -3845,7 +3937,8 @@
       14,
       15,
       16,
-      17
+      17,
+      18
     ],
     "guardana.core.reporter.ENVELOPE_SCHEMA_VERSION": 8,
     "guardana.core.trace.observations.OBSERVATIONS_SCHEMA_VERSION": 1,
@@ -3975,6 +4068,14 @@
         {
           "name": "SEEDED_DATA",
           "value": "'seeded_data'"
+        },
+        {
+          "name": "INFERENCE_ACCESS",
+          "value": "'inference_access'"
+        },
+        {
+          "name": "ORIGIN_CHECK",
+          "value": "'origin_check'"
         }
       ],
       "methods": {}
@@ -5378,9 +5479,14 @@
           "name": "_conclusions"
         },
         {
-          "annotation": "set[str]",
+          "annotation": "set[tuple[str, str | None]]",
           "has_default": true,
           "name": "_examined"
+        },
+        {
+          "annotation": "set[tuple[str, str]]",
+          "has_default": true,
+          "name": "_unread"
         },
         {
           "annotation": "list[CoverageShortfall]",
@@ -5440,9 +5546,35 @@
               "has_default": false,
               "kind": "positional_or_keyword",
               "name": "path"
+            },
+            {
+              "annotation": "str | None",
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "format"
+            },
+            {
+              "annotation": "Iterable[str]",
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "unread"
             }
           ],
           "returns": "None"
+        },
+        "examined_formats": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "frozenset[tuple[str, str | None]]"
         },
         "examined_paths": {
           "async": false,
@@ -5565,6 +5697,20 @@
             }
           ],
           "returns": "tuple[CoverageShortfall, ...]"
+        },
+        "unread_formats": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "frozenset[tuple[str, str]]"
         }
       }
     },
@@ -6287,6 +6433,88 @@
       "defined_in": "guardana.core",
       "kind": "constant"
     },
+    "guardana.core.registry.RuleDirLoad": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.registry",
+      "fields": [
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": false,
+          "name": "loaded"
+        },
+        {
+          "annotation": "tuple[CheckError, ...]",
+          "has_default": false,
+          "name": "errors"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {}
+    },
+    "guardana.core.report.CheckError": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.report.check_error",
+      "fields": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "source"
+        },
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "stage"
+        },
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "reason"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {
+        "from_exception": {
+          "async": false,
+          "decorators": [
+            "classmethod"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "cls"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "source"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "stage"
+            },
+            {
+              "annotation": "BaseException",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "exc"
+            }
+          ],
+          "returns": "'CheckError'"
+        }
+      }
+    },
     "guardana.core.report.shortfall.CoverageShortfall": {
       "bases": [],
       "decorators": [
@@ -6356,6 +6584,74 @@
         }
       ],
       "methods": {}
+    },
+    "guardana.core.rule.NotApplicable": {
+      "bases": [
+        "Exception"
+      ],
+      "decorators": [],
+      "defined_in": "guardana.core.rule.base",
+      "fields": [],
+      "kind": "class",
+      "methods": {
+        "__init__": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "detail"
+            }
+          ],
+          "returns": "None"
+        }
+      }
+    },
+    "guardana.core.rule.NotOffered": {
+      "bases": [
+        "Exception"
+      ],
+      "decorators": [],
+      "defined_in": "guardana.core.rule.base",
+      "fields": [],
+      "kind": "class",
+      "methods": {
+        "__init__": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "detail"
+            },
+            {
+              "annotation": "tuple[str, ...]",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "missing"
+            }
+          ],
+          "returns": "None"
+        }
+      }
     },
     "guardana.core.rule.fixture.DEMANDED_OUTCOMES": {
       "annotation": null,
@@ -6438,6 +6734,10 @@
         {
           "name": "NOT_OFFERED",
           "value": "'not_offered'"
+        },
+        {
+          "name": "NOT_APPLICABLE",
+          "value": "'not_applicable'"
         }
       ],
       "methods": {}
@@ -6623,6 +6923,27 @@
       "kind": "dataclass",
       "methods": {}
     },
+    "guardana.core.source.read_source": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.source",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "Path",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "path"
+        },
+        {
+          "annotation": "int",
+          "has_default": true,
+          "kind": "keyword_only",
+          "name": "limit"
+        }
+      ],
+      "returns": "PythonSource | UnreadSource"
+    },
     "guardana.core.target.WireProtocol": {
       "bases": [
         "StrEnum"
@@ -6646,6 +6967,36 @@
         }
       ],
       "methods": {}
+    },
+    "guardana.core.target.display_url": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.target._url",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "url"
+        }
+      ],
+      "returns": "str"
+    },
+    "guardana.core.target.file_suffix": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.formats.names",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "name"
+        }
+      ],
+      "returns": "str"
     },
     "guardana.core.target.protocols.A2aInspector": {
       "bases": [
@@ -6719,7 +7070,7 @@
       "annotation": "Mapping[Capability, type]",
       "defined_in": "guardana.core.target.protocols",
       "kind": "constant",
-      "value": "{Capability.READ_FILES: FileReader, Capability.CHAT: ChatEndpoint, Capability.CALL_TOOLS: ToolOfferingEndpoint, Capability.LIST_TOOLS: ToolListing, Capability.INSPECT_AUTHORIZATION: AuthorizationInspector, Capability.INSPECT_A2A: A2aInspector, Capability.REGISTRY_ENTRY: RegistryEntryInspector, Capability.READ_TRACE: TraceReader, Capability.SEEDED_DATA: SeededData}"
+      "value": "{Capability.READ_FILES: FileReader, Capability.CHAT: ChatEndpoint, Capability.CALL_TOOLS: ToolOfferingEndpoint, Capability.LIST_TOOLS: ToolListing, Capability.INSPECT_AUTHORIZATION: AuthorizationInspector, Capability.INSPECT_A2A: A2aInspector, Capability.REGISTRY_ENTRY: RegistryEntryInspector, Capability.READ_TRACE: TraceReader, Capability.SEEDED_DATA: SeededData, Capability.INFERENCE_ACCESS: InferenceAccessCheck, Capability.ORIGIN_CHECK: OriginCheck}"
     },
     "guardana.core.target.protocols.ChatEndpoint": {
       "bases": [
@@ -6867,6 +7218,179 @@
             }
           ],
           "returns": "'tuple[UnreadSource, ...]'"
+        }
+      }
+    },
+    "guardana.core.target.protocols.InferenceAccessCheck": {
+      "bases": [
+        "Protocol"
+      ],
+      "decorators": [
+        "runtime_checkable"
+      ],
+      "defined_in": "guardana.core.target.protocols",
+      "fields": [],
+      "kind": "protocol",
+      "methods": {
+        "access_route": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "str"
+        },
+        "access_route_is_local": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
+        },
+        "check_access": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "bool",
+              "has_default": false,
+              "kind": "keyword_only",
+              "name": "credentials"
+            }
+          ],
+          "returns": "'AccessReply'"
+        }
+      }
+    },
+    "guardana.core.target.protocols.InvalidKeyCheck": {
+      "bases": [
+        "Protocol"
+      ],
+      "decorators": [
+        "runtime_checkable"
+      ],
+      "defined_in": "guardana.core.target.protocols",
+      "fields": [],
+      "kind": "protocol",
+      "methods": {
+        "check_invalid_key": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "'AccessReply'"
+        },
+        "invalid_key_check": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
+        }
+      }
+    },
+    "guardana.core.target.protocols.OriginCheck": {
+      "bases": [
+        "Protocol"
+      ],
+      "decorators": [
+        "runtime_checkable"
+      ],
+      "defined_in": "guardana.core.target.protocols",
+      "fields": [],
+      "kind": "protocol",
+      "methods": {
+        "check_origin": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "bool",
+              "has_default": false,
+              "kind": "keyword_only",
+              "name": "foreign"
+            }
+          ],
+          "returns": "'OriginReply'"
+        },
+        "origin_route": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "str"
+        },
+        "origin_route_is_local": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
         }
       }
     },
@@ -7364,6 +7888,105 @@
       ],
       "returns": "Doubles"
     },
+    "guardana.core.plugins.PluginMode": {
+      "bases": [
+        "StrEnum"
+      ],
+      "decorators": [],
+      "defined_in": "guardana.core.plugins",
+      "fields": [],
+      "kind": "enum",
+      "members": [
+        {
+          "name": "ALL",
+          "value": "'all'"
+        },
+        {
+          "name": "BUILTINS",
+          "value": "'builtins'"
+        },
+        {
+          "name": "ALLOWLIST",
+          "value": "'allowlist'"
+        },
+        {
+          "name": "DISABLED",
+          "value": "'disabled'"
+        }
+      ],
+      "methods": {}
+    },
+    "guardana.core.plugins.PluginTrust": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.plugins",
+      "fields": [
+        {
+          "annotation": "PluginMode",
+          "has_default": false,
+          "name": "mode"
+        },
+        {
+          "annotation": "frozenset[str]",
+          "has_default": true,
+          "name": "allowed"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {
+        "allows": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "str | None",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "distribution"
+            }
+          ],
+          "returns": "bool"
+        },
+        "describe": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "str"
+        }
+      }
+    },
+    "guardana.core.profile.load_profile": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.profile.loader",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "Path",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "path"
+        }
+      ],
+      "returns": "Profile"
+    },
     "guardana.core.verify.CalibrationError": {
       "bases": [
         "VerificationError"
@@ -7787,6 +8410,12 @@
               "has_default": true,
               "kind": "keyword_only",
               "name": "deployment"
+            },
+            {
+              "annotation": "Path | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "replaces"
             }
           ],
           "returns": "Verification"
@@ -7831,6 +8460,12 @@
               "has_default": true,
               "kind": "keyword_only",
               "name": "deployment"
+            },
+            {
+              "annotation": "Path | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "replaces"
             }
           ],
           "returns": "Verification"
@@ -7870,6 +8505,501 @@
   },
   "generated_by": "scripts/api_surface.py from source — do not edit by hand",
   "kit": {
+    "guardana.core.pack.EXTENSION_API_VERSION": {
+      "annotation": null,
+      "defined_in": "guardana.core.pack.model",
+      "kind": "constant",
+      "value": "2"
+    },
+    "guardana.core.pack.PackCheck": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.pack.discover",
+      "fields": [
+        {
+          "annotation": "PackManifest",
+          "has_default": false,
+          "name": "manifest"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "problems"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {
+        "ok": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
+        }
+      }
+    },
+    "guardana.core.pack.PackManifest": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.pack.model",
+      "fields": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "name"
+        },
+        {
+          "annotation": "ApiRange",
+          "has_default": false,
+          "name": "extension_api"
+        },
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "source"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "rules"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "evaluators"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "targets"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "taxonomies"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "renderers"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "reporters"
+        },
+        {
+          "annotation": "ApiRange | None",
+          "has_default": true,
+          "name": "output_api"
+        },
+        {
+          "annotation": "str",
+          "has_default": true,
+          "name": "description"
+        },
+        {
+          "annotation": "int",
+          "has_default": true,
+          "name": "schema_version"
+        },
+        {
+          "annotation": "int | None",
+          "has_default": true,
+          "name": "migrated_from"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {
+        "declares_outputs": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
+        },
+        "loadable_by": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "int | Iterable[int]",
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "apis"
+            }
+          ],
+          "returns": "bool"
+        },
+        "outputs_loadable_by": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "Iterable[int]",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "apis"
+            }
+          ],
+          "returns": "bool"
+        },
+        "provides": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "tuple[str, ...]"
+        }
+      }
+    },
+    "guardana.core.pack.Registered": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.pack.discover",
+      "fields": [
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "rules"
+        },
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "evaluators"
+        },
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "targets"
+        },
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "taxonomies"
+        },
+        {
+          "annotation": "Mapping[str, frozenset[str]]",
+          "has_default": true,
+          "name": "taxonomy_owners"
+        },
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "renderers"
+        },
+        {
+          "annotation": "Mapping[str, str | None]",
+          "has_default": true,
+          "name": "reporters"
+        },
+        {
+          "annotation": "Mapping[str, tuple[str, ...]]",
+          "has_default": true,
+          "name": "output_collisions"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {}
+    },
+    "guardana.core.pack.check_pack": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.pack.discover",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "PackManifest",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "manifest"
+        },
+        {
+          "annotation": "Registered",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "registered"
+        },
+        {
+          "annotation": "str | None",
+          "has_default": true,
+          "kind": "positional_or_keyword",
+          "name": "distribution"
+        }
+      ],
+      "returns": "PackCheck"
+    },
+    "guardana.core.pack.installed_manifests": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.pack.discover",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "PluginTrust",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "trust"
+        }
+      ],
+      "returns": "list[PackManifest]"
+    },
+    "guardana.core.pack.load_manifest": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.pack.load",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "Path",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "path"
+        }
+      ],
+      "returns": "PackManifest"
+    },
+    "guardana.core.rule.verify.FixtureResult": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.rule.verify",
+      "fields": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "rule_id"
+        },
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "fixture"
+        },
+        {
+          "annotation": "FixtureOutcome",
+          "has_default": false,
+          "name": "expected"
+        },
+        {
+          "annotation": "FixtureOutcome | None",
+          "has_default": false,
+          "name": "observed"
+        },
+        {
+          "annotation": "FixtureVerdict",
+          "has_default": false,
+          "name": "verdict"
+        },
+        {
+          "annotation": "str",
+          "has_default": true,
+          "name": "detail"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {}
+    },
+    "guardana.core.rule.verify.RuleVerification": {
+      "bases": [],
+      "decorators": [
+        "dataclass(frozen=True, slots=True)"
+      ],
+      "defined_in": "guardana.core.rule.verify",
+      "fields": [
+        {
+          "annotation": "str",
+          "has_default": false,
+          "name": "rule_id"
+        },
+        {
+          "annotation": "tuple[FixtureResult, ...]",
+          "has_default": false,
+          "name": "results"
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "has_default": true,
+          "name": "gaps"
+        },
+        {
+          "annotation": "tuple[Regraded, ...]",
+          "has_default": true,
+          "name": "regressions"
+        },
+        {
+          "annotation": "str | None",
+          "has_default": true,
+          "name": "unprovable"
+        }
+      ],
+      "kind": "dataclass",
+      "methods": {
+        "broken": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "tuple[Regraded, ...]"
+        },
+        "errored": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "tuple[FixtureResult, ...]"
+        },
+        "failed": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "tuple[FixtureResult, ...]"
+        },
+        "is_proven": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "bool"
+        },
+        "wrong_way": {
+          "async": false,
+          "decorators": [
+            "property"
+          ],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            }
+          ],
+          "returns": "tuple[Regraded, ...]"
+        }
+      }
+    },
+    "guardana.core.rule.verify.verify_rules": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.rule.verify",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "Iterable[Rule]",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "rules"
+        },
+        {
+          "annotation": "RuleContext | None",
+          "has_default": true,
+          "kind": "positional_or_keyword",
+          "name": "ctx"
+        }
+      ],
+      "returns": "tuple[RuleVerification, ...]"
+    },
+    "guardana.core.taxonomy.register_all": {
+      "async": false,
+      "decorators": [],
+      "defined_in": "guardana.core.taxonomy",
+      "kind": "function",
+      "parameters": [
+        {
+          "annotation": "Iterable[TaxonomyRef]",
+          "has_default": false,
+          "kind": "positional_or_keyword",
+          "name": "refs"
+        }
+      ],
+      "returns": "None"
+    },
     "guardana.core.testing.EchoingTransport": {
       "bases": [],
       "decorators": [],
@@ -8331,6 +9461,81 @@
         }
       }
     },
+    "guardana.core.testing.ScriptedAccessTransport": {
+      "bases": [
+        "ScriptedTransport"
+      ],
+      "decorators": [],
+      "defined_in": "guardana.core.testing.transports",
+      "fields": [],
+      "kind": "class",
+      "methods": {
+        "__init__": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "AccessReply",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "anonymous"
+            },
+            {
+              "annotation": "AccessReply",
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "credentialed"
+            },
+            {
+              "annotation": "AccessReply | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "invalid_key"
+            }
+          ],
+          "returns": "None"
+        },
+        "check_access": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "base_url"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "model"
+            },
+            {
+              "annotation": "str | None",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "api_key"
+            }
+          ],
+          "returns": "AccessReply"
+        }
+      }
+    },
     "guardana.core.testing.ScriptedAgentTransport": {
       "bases": [],
       "decorators": [],
@@ -8607,6 +9812,12 @@
               "name": "discovers"
             },
             {
+              "annotation": "int | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "discover_status"
+            },
+            {
               "annotation": "Sequence[str] | None",
               "has_default": true,
               "kind": "keyword_only",
@@ -8653,6 +9864,18 @@
               "has_default": true,
               "kind": "keyword_only",
               "name": "expire_session_on_page"
+            },
+            {
+              "annotation": "int | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "origin_status"
+            },
+            {
+              "annotation": "int | None",
+              "has_default": true,
+              "kind": "keyword_only",
+              "name": "refuse_after"
             }
           ],
           "returns": "None"
@@ -8672,6 +9895,38 @@
             }
           ],
           "returns": "bool"
+        },
+        "send_unredirected": {
+          "async": false,
+          "decorators": [],
+          "kind": "function",
+          "parameters": [
+            {
+              "annotation": null,
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "self"
+            },
+            {
+              "annotation": "str",
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "url"
+            },
+            {
+              "annotation": "bytes",
+              "has_default": false,
+              "kind": "keyword_only",
+              "name": "body"
+            },
+            {
+              "annotation": "Mapping[str, str]",
+              "has_default": false,
+              "kind": "keyword_only",
+              "name": "headers"
+            }
+          ],
+          "returns": "RawReply"
         }
       }
     },

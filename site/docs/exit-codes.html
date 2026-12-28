@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/exit-codes">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -274,9 +282,10 @@ measured, its judge's error could not be corrected, ungraded trials leave its pa
 rate on both sides of its bar, a corrected rate clears the bar while the raw rate and
 the corrected lower limit do not, or the suite raised before it concluded — or <strong>coverage
 no run can do without was not there</strong>: a scanned path held no file other than
-<code>.guardanaignore</code> files (<code>empty_target</code>), or a rule attempted cases and graded none of
-them, or fewer than <code>fail_on.min_graded_share</code> (<code>ungraded_cases</code>). If indeterminate and
-clean shared a code, a broken setup would read as a green build.</p>
+<code>.guardanaignore</code> files, the JSON, SARIF or JUnit report the scan was about to replace
+or its <code>&lt;stem&gt;.exchanges.jsonl</code> (<code>empty_target</code>), or a rule attempted cases and graded
+none of them, or fewer than <code>fail_on.min_graded_share</code> (<code>ungraded_cases</code>). If
+indeterminate and clean shared a code, a broken setup would read as a green build.</p>
 <p>The second of those is worth stating on its own, because it is the one that looks
 like a completed run. An endpoint answering every request with an empty message — a
 rate-limited gateway, a content filter, a wrong model name — makes every rule
@@ -330,6 +339,10 @@ says, and names every such pattern
 </code></pre>
 <p>A selection the policy narrows to nothing with every pattern matched — each rule
 excluded, or for another kind of target — still runs no rule and exits <code>2</code>.</p>
+<p>If a file, rule path or destination named on the command line or in the profile's
+<code>rules.paths</code> cannot be inspected, such as one inside a directory that can be listed but
+not entered or a link that leads back to itself, the command exits <code>3</code> before doing any
+work. A path that does not exist keeps the meaning each command gives it.</p>
 <p><strong><code>7</code> is honest partiality.</strong> Ctrl-C is neither a pass nor a completed failure.
 Nothing the command had not yet written is written afterwards, and the code says
 the run did not finish. Stopping <code>guardana monitor</code> with Ctrl-C exits <code>7</code> too, even
@@ -373,8 +386,9 @@ judge meter could exceed the request budget — <code>trace inspect</code> grade
 it has no verdict to report and says what is missing in its output instead.
 <code>grade</code> uses the codes <code>probe</code> uses, with no target to be unavailable: <code>3</code> also covers a
 recording that cannot be read, one a probe kept at other trials per case than the run
-grades, and an <code>--output</code> that would replace or remove the recording, <code>4</code> a judge that
-cannot be reached, and <code>2</code> a run that graded nothing
+grades, an <code>--output</code> that would replace or remove the recording, and a recording refused
+by <code>--require-run-digest</code> because no saved run beside it records a matching exchanges
+digest, <code>4</code> a judge that cannot be reached, and <code>2</code> a run that graded nothing
 (<a href="usage-grade.html"><code>usage-grade.md</code></a>). Before reading anything, <code>scan</code>, <code>probe</code>, <code>grade</code>,
 <code>analyze-trace</code> and <code>import-observations</code> exit <code>3</code> when <code>--output</code> or its sidecar path
 (<code>&lt;stem&gt;.exchanges.jsonl</code>) is a file they read: one named on the command line (the scanned
@@ -386,15 +400,18 @@ guard's <code>adapter</code>; <code>recipe run</code> refuses the same profile f
 <code>output.directory</code>; <code>analyze-trace</code> also exits <code>3</code> when <code>--write-trace</code> is <code>--output</code>, its
 sidecar path or such a file, a file in a <code>--rules</code> or <code>--contract</code> directory included.
 For <code>probe</code>, <code>--output</code> also refuses an existing file named by an argument of the stdio <code>--mcp</code> command, with exit <code>3</code> before anything is written or the server started.
-After scanning and before writing, <code>scan</code> exits <code>3</code> when <code>--output</code> or its sidecar path is
-a file it scanned, other than an earlier saved run and the exchanges a saved run beside it
-records by digest. <code>run migrate</code> exits <code>3</code> when the sidecar path of <code>--output</code>
+After scanning and before writing, <code>scan</code> exits <code>3</code> when <code>--output</code> or its sidecar path
+is a file it scanned, except for an earlier saved run, exchanges a saved run beside them
+records by digest, or a SARIF or JUnit report whose content matches the digest it
+carries. Text reports (<code>--format human</code>), reports with a mismatched digest, SARIF or
+JUnit reports without a digest from Guardana <code>1.8.1</code> or earlier, and a directory named
+by <code>--output</code> all give exit <code>3</code>.
+<code>run migrate</code> exits <code>3</code> when the sidecar path of <code>--output</code>
 is its input; writing over the input itself is migrating in place. It also exits <code>3</code>
 when <code>--output</code> is the input's own sidecar or the destination cannot be written; the
 destination is then left as it was. <code>scan --write-baseline</code> and
 <code>probe --mcp … --write-mcp-pin</code> exit <code>3</code> beside <code>--output</code> or when their file cannot be
-written; the pin command also refuses a destination it reads (a profile, rule file, dataset a suite reads, pin, registry entry or file the profile names) before sending or reading anything. It also refuses an existing file named by an argument of the stdio <code>--mcp</code> command, with exit <code>3</code> before anything is written or the server started. An argument joining an option and a path, such as <code>--config=conf.json</code>, is not recognised as a file. <code>probe</code> exits <code>3</code> for an MCP-only flag without <code>--mcp</code>; <code>recipe run</code> exits <code>3</code>
-for a recipe that names a file inside its own <code>output.directory</code>.
+written; the pin command also refuses a destination it reads (a profile, rule file, dataset a suite reads, pin, registry entry or file the profile names) before sending or reading anything. It also refuses an existing file named by an argument of the stdio <code>--mcp</code> command, with exit <code>3</code> before anything is written or the server started. An argument joining an option and a path, such as <code>--config=conf.json</code>, is not recognised as a file. <code>probe</code> exits <code>3</code> for an MCP-only flag without <code>--mcp</code>; <code>recipe run</code> exits <code>3</code> for a recipe that names a file inside its own <code>output.directory</code>. Both <code>recipe run</code> and <code>recipe lock</code> exit <code>3</code> if the recipe file has the name of a file the run writes.
 <code>probe --keep-exchanges</code> exits <code>3</code> before sending anything when its sidecar path holds
 exchanges the other saved run of the pair (<code>&lt;stem&gt;</code> or <code>&lt;stem&gt;.json</code>) records, or a file
 the run saved at <code>--output</code> does not record by digest.
@@ -447,44 +464,20 @@ or <code>3</code> for a recording it cannot read (<a href="usage-case.html"><cod
 <code>1</code> when a regression pair's side graded the wrong way, <code>2</code> when one declined or raised, and
 <code>3</code> when a suite holds pairs its evaluator cannot regrade without sending.</p>
 <p>An unused code is better than a second table.</p>
-<h3 id="changed-in-0210">Changed in 0.21.0</h3>
-<p><strong>A run where every check declined now exits <code>2</code> instead of <code>0</code>.</strong> The guard for
-&quot;nothing was verified&quot; counted rules that <em>ran</em>, and a rule that ran and could not
-grade cleared it exactly like one that ran and concluded. Measured against a live
-endpoint returning an empty message: twenty-three checks, every one of them
-reporting it could not grade, exit <code>0</code>, and <code>gate: pass</code> written into the saved run.</p>
-<p>A pipeline that was green because its endpoint had stopped answering will now be
-red. That is the change working, and it is the only situation it affects — a run
-with a single concluded check is unaffected.</p>
-<h3 id="fixed-in-071">Fixed in 0.7.1</h3>
-<p>Two commands did not honour the table it took 0.7 to write.</p>
-<ul>
-<li><strong>An unreadable saved run exited <code>1</code>.</strong> <code>run inspect</code>, <code>run migrate</code> and <code>diff</code>
-let the manifest reader's own exception escape, so the user got a traceback and
-a code that says &quot;a finding failed the policy&quot; — the one thing a broken input
-file is not. <code>run inspect</code> and <code>run migrate</code> now report <code>3</code>; <code>diff</code> reports <code>2</code>,
-because a comparison with an unreadable side is one that could not be made.</li>
-<li><strong><code>scan --write-baseline</code> exited <code>1</code> where <code>baseline create</code> exited <code>2</code></strong> for
-the identical situation. Codes are read by pipelines that never see the message
-beside them, so a code meaning two things means nothing.</li>
-</ul>
-<h2 id="changed-in-07--breaking">Changed in 0.7 — breaking</h2>
-<p>Before 0.7, <code>2</code> meant three unrelated things: a bad baseline file, an unreachable
-endpoint, and an impossible comparison. Those are now <code>3</code>, <code>4</code> and <code>2</code>
-respectively, and <code>6</code> and <code>7</code> are new. <code>0</code> and <code>1</code> are unchanged.</p>
-<p>There is deliberately no compatibility mode. A flag that made the same command
-mean different things for two users would be a worse contract than a single
-breaking change announced in the changelog — and everything that moved, moved
-between non-zero codes, so no pipeline turns green by accident.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/exit-codes.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/exit-codes.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

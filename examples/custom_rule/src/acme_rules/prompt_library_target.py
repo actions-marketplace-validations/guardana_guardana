@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Self
 
 from guardana.core.source import PythonSource, UnreadSource, read_source
-from guardana.core.target import Capability, LocatorError, Target, TargetKind
+from guardana.core.target import Capability, LocatorError, Target, TargetKind, file_suffix
 
 
 class AcmePromptLibraryTarget(Target):
@@ -68,12 +68,12 @@ class AcmePromptLibraryTarget(Target):
         # Suffixes compare in any case: a loader opens `model.PKL` like `model.pkl`.
         wanted = None if suffixes is None else {suffix.lower() for suffix in suffixes}
         for path in sorted(p for p in self._root.rglob("*") if p.is_file()):
-            if wanted is None or path.suffix.lower() in wanted:
+            if wanted is None or file_suffix(path.name).lower() in wanted:
                 yield path
 
     def python_source(self, path: Path) -> PythonSource | None:
         """Read and index a Python file once; every rule asks through here."""
-        if path.suffix.lower() != ".py":
+        if file_suffix(path.name).lower() != ".py":
             return None
         if path not in self._sources:
             result = read_source(path)

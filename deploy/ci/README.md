@@ -17,8 +17,8 @@ GitHub Actions has a first-class action instead — see
 ## The generic container pipeline
 
 ```bash
-docker run --rm -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.0 \
-  scan /work --format junit > guardana-junit.xml
+docker run --rm -v "$PWD:/work:ro" ghcr.io/guardana/guardana:1.9 \
+  scan /work --format junit > "${TMPDIR:-/tmp}/guardana-junit.xml"
 ```
 
 That is the whole thing. The exit code is the gate, the JUnit file is what your
@@ -30,6 +30,18 @@ never has to write into a workspace your CI owns. Writing with `--output` inside
 the container is the other option, and then the file belongs to uid 10001 —
 fine when the shell also runs in the container (GitLab, Jenkins), a permission
 error when it does not.
+
+Keep a redirected report outside the directory you scan. Your shell creates the
+file before the scan starts, so in a checkout that holds nothing else the scan
+counts the report as a file it examined and exits `0`; an empty directory exits
+`2`. If your CI only reads reports from the workspace, move the file there in a
+later step that runs even when the scan fails, so the scan's exit code still
+decides the job. Jobs that share a host need a file name each. `--output` creates
+the file after the scan and exits `3` without writing if the scan read that file,
+unless an earlier scan left it as a saved JSON run or as an unchanged SARIF or
+JUnit report with a matching content digest. Remove text reports, changed reports
+and SARIF or JUnit reports from `1.8.1` or earlier, which lack a digest, before the
+scan, as the [`Jenkinsfile`](Jenkinsfile) does.
 
 Three more details decide whether a pipeline built on this is honest:
 
@@ -65,7 +77,7 @@ docker run --rm -v "$PWD:/work" \
   -e GUARDANA_COLLECTOR_TOKEN \
   -e GITHUB_SHA -e CI_COMMIT_SHA -e GIT_COMMIT -e BUILD_SOURCEVERSION \
   -e GITHUB_ACTIONS -e GITLAB_CI -e JENKINS_URL -e TF_BUILD -e CI \
-  ghcr.io/guardana/guardana:1.0 \
+  ghcr.io/guardana/guardana:1.9 \
   scan /work --ai-system support-agent --environment production \
     --reporter server://https://collector.example.com
 ```
@@ -86,7 +98,7 @@ view wants and not what a person reading a failed job wants. Add a second,
 non-gating pass if your team reads logs:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/guardana/guardana:1.0 scan /work || true
+docker run --rm -v "$PWD:/work" ghcr.io/guardana/guardana:1.9 scan /work || true
 ```
 
 Static scans are cheap enough for this. Do **not** do it for `probe` or

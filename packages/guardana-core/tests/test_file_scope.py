@@ -1,8 +1,13 @@
 """A file run records every file it listed and the excludes it applied, with their source."""
 
+import io
+import os
+import sys
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
 from guardana.core.plugins import PluginMode, PluginTrust
 from guardana.core.profile import default_profile
 from guardana.core.registry import Registry
@@ -106,6 +111,12 @@ def test_the_ignore_file_still_excludes_a_notebook(tmp_path: Path) -> None:
     assert scope.kept_models == ()
 
 
+needs_unix_modes = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs file modes a non-root user cannot read past",
+)
+
+
 def _kept(tmp_path: Path) -> list[str]:
     scope = _run(ArtifactTarget(tmp_path)).scope
     assert scope is not None
@@ -132,6 +143,114 @@ def test_files_loaded_with_a_model_beside_them_are_kept(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs file modes a non-root user cannot read past",
+)
+def test_a_config_beside_a_file_that_may_be_its_model_and_cannot_be_opened_is_kept(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "config.json").write_text("{}")
+    (tmp_path / "weights").write_text("text")
+    (tmp_path / ".guardanaignore").write_text("*.json\n")
+    assert _kept(tmp_path) == []
+
+    (tmp_path / "weights").chmod(0)
+
+    assert _kept(tmp_path) == ["config.json"]
+
+
+def _write(root: Path, *names: str) -> None:
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("x")
+
+
+def test_a_torch_package_keeps_its_marker_and_python_source(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "model/.data/extern_modules",
+        "model/evil.py",
+        "model/pkg/__init__.py",
+        "model/notes.txt",
+        "tools/helper.py",
+    )
+    (tmp_path / ".guardanaignore").write_text("*.py\n*extern_modules\n*.txt\n")
+
+    assert _kept(tmp_path) == [
+        "model/.data/extern_modules",
+        "model/evil.py",
+        "model/pkg/__init__.py",
+    ]
+
+
+def test_a_torch_package_in_another_case_or_an_ignored_directory_keeps_its_source(
+    tmp_path: Path,
+) -> None:
+    _write(
+        tmp_path,
+        "upper/.DATA/EXTERN_MODULES",
+        "upper/a.py",
+        "hidden/.data/extern_modules",
+        "hidden/b.py",
+    )
+    (tmp_path / ".guardanaignore").write_text("*.py\nhidden\n*/.DATA/*\n")
+
+    assert _kept(tmp_path) == [
+        "hidden/.data/extern_modules",
+        "hidden/b.py",
+        "upper/.DATA/EXTERN_MODULES",
+        "upper/a.py",
+    ]
+
+
+def test_the_ignore_file_still_excludes_source_no_torch_package_holds(tmp_path: Path) -> None:
+    _write(
+        tmp_path, "notes/extern_modules", "notes/c.py", "model/.data/extern_modules", "model/d.PY"
+    )
+    (tmp_path / ".guardanaignore").write_text("*extern_modules\n*.py\n*.PY\n")
+
+    scope = _run(ArtifactTarget(tmp_path)).scope
+
+    assert scope is not None
+    assert [Path(kept.path).relative_to(tmp_path).as_posix() for kept in scope.kept_models] == [
+        "model/.data/extern_modules"
+    ]
+    assert str(tmp_path / "notes" / "c.py") not in scope.files
+
+
+def test_an_ignored_source_link_out_of_a_torch_package_is_not_followed(tmp_path: Path) -> None:
+    root = tmp_path / "scan"
+    _write(root, "model/.data/extern_modules")
+    (tmp_path / "outside.py").write_text("x")
+    (root / "model" / "evil.py").symlink_to(tmp_path / "outside.py")
+    (root / ".guardanaignore").write_text("*.py\n")
+    target = ArtifactTarget(root)
+
+    assert root / "model" / "evil.py" not in list(target.iter_files())
+    assert [unread.path for unread in target.unread_sources()] == [root / "model" / "evil.py"]
+
+
+@pytest.mark.parametrize("patterns", ["model/.data\nmodel/mod\n", "model\n", "*\n"])
+def test_a_directory_link_the_ignore_file_matches_is_recorded_unread(
+    tmp_path: Path, patterns: str
+) -> None:
+    root = tmp_path / "scan"
+    _write(tmp_path, "outside/.data/extern_modules", "outside/mod/__init__.py")
+    (root / "model").mkdir(parents=True)
+    (root / "model" / ".data").symlink_to(tmp_path / "outside" / ".data")
+    (root / "model" / "mod").symlink_to(tmp_path / "outside" / "mod")
+    (root / ".guardanaignore").write_text(patterns)
+    target = ArtifactTarget(root)
+
+    listed = list(target.iter_files())
+    unread = target.unread_sources()
+
+    assert root / "model" / "mod" / "__init__.py" not in listed
+    assert [u.path for u in unread] == [root / "model" / ".data", root / "model" / "mod"]
+    assert all("a symlinked directory is not walked" in u.reason for u in unread)
+
+
 def test_a_tokenizer_keeps_its_named_chat_templates_without_weights(tmp_path: Path) -> None:
     (tmp_path / "tokenizer_config.json").write_text("{}")
     (tmp_path / "additional_chat_templates").mkdir()
@@ -142,19 +261,145 @@ def test_a_tokenizer_keeps_its_named_chat_templates_without_weights(tmp_path: Pa
 
 
 def test_an_archive_or_compressed_file_is_kept_whatever_it_is_named(tmp_path: Path) -> None:
-    for name in ("weights.tar.gz", "release.tgz", "bundle.zip", "data.tar", "clf.gz", "a.xz"):
+    names = (
+        "weights.tar.gz",
+        "release.tgz",
+        "bundle.zip",
+        "data.tar",
+        "clf.gz",
+        "a.xz",
+        "model.tar.zst",
+        "b.TZST",
+        "c.zstd",
+        "model.package",
+    )
+    for name in names:
         (tmp_path / name).write_bytes(b"x")
     (tmp_path / "notes.txt").write_text("x")
     (tmp_path / ".guardanaignore").write_text("*\n")
 
     assert _kept(tmp_path) == [
         "a.xz",
+        "b.TZST",
         "bundle.zip",
+        "c.zstd",
         "clf.gz",
         "data.tar",
+        "model.package",
+        "model.tar.zst",
         "release.tgz",
         "weights.tar.gz",
     ]
+
+
+def test_a_file_a_loader_opens_by_content_is_kept_by_its_first_bytes(tmp_path: Path) -> None:
+    pickle = b"cos\nsystem\n(S'id'\ntR."
+    (tmp_path / "clf.sav").write_bytes(pickle)
+    (tmp_path / "bundle").write_bytes(b"PK\x03\x04" + bytes(26))
+    (tmp_path / "weights.dat").write_bytes(b"\x1f\x8b" + bytes(18))
+    (tmp_path / "notes.p").write_text("x = 1\n")
+    (tmp_path / "Dockerfile").write_text("FROM python:3.12\nRUN pip install x\n")
+    (tmp_path / "table.dat").write_bytes(bytes(range(256)) * 300)
+    (tmp_path / "data.model").write_bytes(b"(dp0\nVweights\np1\nF0.5\ns.")
+    (tmp_path / "blobs").mkdir()
+    (tmp_path / "blobs" / "part.txt").write_bytes(pickle)
+    (tmp_path / "x.p").symlink_to(tmp_path / "blobs" / "part.txt")
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.write_bytes(pickle)
+    (tmp_path / "far.p").symlink_to(outside)
+    (tmp_path / ".guardanaignore").write_text("*\n")
+
+    assert _kept(tmp_path) == ["bundle", "clf.sav", "weights.dat", "x.p"]
+
+
+def _zip_bytes() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("data.pkl", date_time=(2020, 1, 1, 0, 0, 0)), b"N.")
+    return buffer.getvalue()
+
+
+def test_a_file_a_loader_finds_past_its_first_bytes_is_kept(tmp_path: Path) -> None:
+    hdf5 = b"\x89HDF\r\n\x1a\n" + bytes(16)
+    (tmp_path / "model.bin").write_bytes(b"JUNKJUNK" + _zip_bytes())
+    (tmp_path / "weights.p").write_bytes(b"JUNKJUNK" + _zip_bytes() + b" " * 69_000)
+    (tmp_path / "model.sav").write_bytes(bytes(512) + hdf5)
+    (tmp_path / "blob").write_bytes(bytes(128 * 1024) + hdf5)
+    (tmp_path / "table.dat").write_bytes(bytes(range(256)) * 300)
+    (tmp_path / "late.dat").write_bytes(b"JUNKJUNK" + _zip_bytes() + b" " * 70_000)
+    (tmp_path / "notes.txt").write_bytes(b"JUNKJUNK" + _zip_bytes())
+    (tmp_path / ".guardanaignore").write_text("*\n")
+
+    assert _kept(tmp_path) == ["blob", "model.bin", "model.sav", "weights.p"]
+
+
+@needs_unix_modes
+@pytest.mark.parametrize("closed", ["file", "directory"])
+@pytest.mark.parametrize("name", ["weights", "model.dat", "net.hdf", "net.weights", "net.tf"])
+def test_a_file_the_scan_cannot_open_is_kept_when_a_loader_may_read_it(
+    tmp_path: Path, name: str, closed: str
+) -> None:
+    """Whoever wrote the target may not exclude what the scan cannot tell from a model."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    path = vault / name
+    path.write_text("plain text\n")
+    (vault / "notes.txt").write_text("plain text\n")
+    (tmp_path / ".guardanaignore").write_text("*\n")
+    locked, mode = (path, 0) if closed == "file" else (vault, 0o444)
+    locked.chmod(mode)
+    try:
+        kept = _kept(tmp_path)
+    finally:
+        locked.chmod(0o700)
+
+    assert kept == [f"vault/{name}"]
+
+
+@needs_unix_modes
+def test_an_ignored_link_whose_target_cannot_be_inspected_is_recorded_unread(
+    tmp_path: Path,
+) -> None:
+    """The scan skips `build`, so the link is all it sees of the file."""
+    vault = tmp_path / "build" / "vault"
+    vault.mkdir(parents=True)
+    (vault / "blob").write_text("plain text\n")
+    (tmp_path / "weights").symlink_to(vault / "blob")
+    (tmp_path / "gone").symlink_to(tmp_path / "build" / "nothing")
+    (tmp_path / ".guardanaignore").write_text("*\n")
+    vault.chmod(0)
+    target = ArtifactTarget(tmp_path)
+    try:
+        kept = _kept(tmp_path)
+        target.file_scope()
+        unread = target.unread_sources()
+    finally:
+        vault.chmod(0o700)
+
+    assert kept == ["weights"]
+    assert [source.path.name for source in unread] == ["weights"]
+    assert "a symlink whose target cannot be inspected is not read" in unread[0].reason
+
+
+def test_a_model_is_kept_whatever_dots_surround_its_name(tmp_path: Path) -> None:
+    for name in ("..bin", "..zip", "weights.", "model.pkl."):
+        (tmp_path / name).write_bytes(b"\x89HDF\r\n\x1a\n" + bytes(16))
+    (tmp_path / ".guardanaignore").write_text("*\n")
+
+    assert _kept(tmp_path) == ["..bin", "..zip", "model.pkl.", "weights."]
+
+
+def test_a_link_to_a_file_a_loader_finds_past_its_first_bytes_is_kept(tmp_path: Path) -> None:
+    (tmp_path / "blobs").mkdir()
+    (tmp_path / "blobs" / "a.txt").write_bytes(bytes(512) + b"\x89HDF\r\n\x1a\n" + bytes(16))
+    (tmp_path / "blobs" / "b.txt").write_bytes(b"JUNKJUNK" + _zip_bytes())
+    (tmp_path / "blobs" / "c.txt").write_bytes(bytes(range(256)) * 300)
+    (tmp_path / "weights.p").symlink_to(tmp_path / "blobs" / "a.txt")
+    (tmp_path / "x.dat").symlink_to(tmp_path / "blobs" / "b.txt")
+    (tmp_path / "plain").symlink_to(tmp_path / "blobs" / "c.txt")
+    (tmp_path / ".guardanaignore").write_text("*\n")
+
+    assert _kept(tmp_path) == ["weights.p", "x.dat"]
 
 
 def test_a_link_named_as_a_model_is_kept_and_its_destination_checked(tmp_path: Path) -> None:

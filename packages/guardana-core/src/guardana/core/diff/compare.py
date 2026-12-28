@@ -14,8 +14,16 @@ from pathlib import PurePosixPath
 from guardana.core.diff.errors import IncomparableRunsError
 from guardana.core.diff.measurement import measure
 from guardana.core.diff.model import Change, ChangeKind, CheckState, Outcome, RunDiff
+from guardana.core.gate import declined_suites
 from guardana.core.redaction import is_redaction_of
-from guardana.core.report import Finding, ScanResult, StopReason, split_ref
+from guardana.core.report import (
+    Finding,
+    ScanResult,
+    SkippedRule,
+    SkipReason,
+    StopReason,
+    split_ref,
+)
 
 _NO_VERDICT_CONFIDENCE = 1.0
 
@@ -193,7 +201,8 @@ def compare(
                 rule_changed=_rule_changed(rule_id, digests_before, digests_after),
             )
         )
-    changes.extend(_coverage_changes(ran_before, ran_after))
+    stopped_applying = _stopped_applying(before, after, ran_before - ran_after)
+    changes.extend(_coverage_changes(ran_before - stopped_applying.keys(), ran_after))
     measurement = measure(
         [a for a in before.assessments if a.rule_id not in excluded],
         [a for a in after.assessments if a.rule_id not in excluded],
@@ -205,6 +214,11 @@ def compare(
         unchanged=unchanged,
         notes=(
             *_notes(shared, before_context, after_context),
+            *(
+                f"{rule_id} reported nothing in the first run and did not apply in the "
+                f"second, so it is not counted as coverage lost: {skip.detail}"
+                for rule_id, skip in sorted(stopped_applying.items())
+            ),
             *measurement.notes(),
         ),
         measurement=measurement,
@@ -348,6 +362,10 @@ def _incomplete(before: ScanResult, after: ScanResult) -> tuple[str, ...]:
     regression" over a run that is `indeterminate` on its own. That is the false
     green this project refuses from every direction, including from a comparison.
 
+    **So does a suite that declined to conclude** and no baseline accepted: one run holding
+    it is `indeterminate` whatever `fail_on_*` says, and two runs declining the same suite
+    leave identical unverified results, so subtracting them shows nothing.
+
     **So does a recorded error**, with no policy switch in front of it: a refused pack
     or a rule that raised left its findings out of the run, and the comparison cannot
     tell those absent findings from fixed ones. **And so does a run whose every rule
@@ -367,6 +385,13 @@ def _incomplete(before: ScanResult, after: ScanResult) -> tuple[str, ...]:
             f"that evidence is unknown rather than clean"
             for label, result in sides
             if result.coverage_shortfall
+        ),
+        *(
+            f"the {label} run holds {len(declined)} suite(s) that declined to conclude and "
+            f"that no baseline accepted ({', '.join(declined)}), so what they would have "
+            f"decided is unknown rather than clean"
+            for label, result in sides
+            if (declined := declined_suites(result))
         ),
         *(
             f"the {label} run recorded {len(result.errors)} error(s) "
@@ -482,6 +507,7 @@ def _state(entries: list[tuple[Finding, bool, Outcome]]) -> CheckState:
         count=len(relevant),
         waived=all(w for _f, w in relevant),
         unwaived=sum(1 for _f, w in relevant if not w),
+        graded=tuple(sorted((f.severity, _confidence(f)) for f, _w in relevant)),
         evidence=tuple(sorted((f.evidence.summary, w) for f, w in relevant)),
     )
 
@@ -571,6 +597,34 @@ def _new_here(was: CheckState, now: CheckState) -> str | None:
             f"run did not report, though the count stayed {now.count}"
         )
     return None
+
+
+def _stopped_applying(
+    before: ScanResult, after: ScanResult, dropped: frozenset[str]
+) -> dict[str, SkippedRule]:
+    """Return the rules of `dropped` that reported nothing before and did not apply after.
+
+    Such a rule has nothing to grade on the second target, and the first run held no
+    problem it could hide. One that reported anything before, a measured case or a suite
+    conclusion included, stays coverage lost: what it said disappearing because the rule
+    stopped applying is not a fix.
+    """
+    reported = {
+        *(
+            finding.rule_id
+            for channel in (before.findings, before.unverified, before.waived)
+            for finding in channel
+        ),
+        *(assessment.rule_id for assessment in before.assessments),
+        *before.suites,
+    }
+    return {
+        skip.rule_id: skip
+        for skip in after.rules_skipped
+        if skip.reason is SkipReason.NOT_APPLICABLE
+        and skip.rule_id in dropped
+        and skip.rule_id not in reported
+    }
 
 
 def _coverage_changes(before: frozenset[str], after: frozenset[str]) -> list[Change]:

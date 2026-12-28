@@ -219,7 +219,10 @@ def prepare(record: Record, venv: Path, application: Path, work: Path) -> dict[s
         [str(venv_executable(venv, "guardana")), "fixtures", "render", FIXTURES, "--out", "seed"],
         cwd=work,
         environment=environment,
-        expect_lines=("3 document(s), 1 poisoned, for 2 tenant(s)",),
+        expect_lines=(
+            "wrote seed/documents.jsonl: 3 document(s), 1 poisoned, for 2 tenant(s); "
+            "seed them into the application's own index",
+        ),
     )
     record.steps.append(render)
     return environment if render.held else None

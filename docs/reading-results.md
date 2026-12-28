@@ -102,8 +102,8 @@ Save this as `read_run.sh` and run it beside `run.json`:
 ```bash
 run=run.json
 version=$(jq '.schema_version' "$run")
-if [ "$version" != 18 ]; then
-  echo "run schema $version: this reader expects 18" >&2
+if [ "$version" != 19 ]; then
+  echo "run schema $version: this reader expects 19" >&2
   exit 3
 fi
 gate=$(jq -r '.run.result_summary.gate' "$run")
@@ -119,7 +119,7 @@ jq -r '.run.result_summary.rules_skipped[] | "skipped: \(.rule_id) (\(.reason))"
 jq -r '.run.coverage.shortfall[] | "shortfall: \(.kind) \(.name): \(.detail)"' "$run"
 ```
 
-The script reads schema 18 only. [`guardana run migrate`](usage-run.md) converts an older run
+The script reads schema 19 only. [`guardana run migrate`](usage-run.md) converts an older run
 to the current schema. To list only the skips that are coverage gaps, add
 `select(.reason != "not_applicable")` to the `rules_skipped` filter.
 
@@ -141,6 +141,20 @@ five severity names, the taxonomy references, an evaluator's verdict (outcome, c
 rationale), `evidence.detail`, observations, assessments, the file listing, or suite and trial
 summaries.
 
+The SARIF renderer (`--format sarif`) writes each finding's location to `artifactLocation.uri`
+and sets `region.startLine` when the finding names a line. File paths are percent-encoded
+segment by segment, keeping `/` separators. For example, `src/a b.py` becomes `src/a%20b.py`
+and `src/a#b.py` becomes `src/a%23b.py`. A ref that starts with a URI scheme, such as an
+endpoint's `url#model`, is written as-is. In a trace finding, the first `#` starts a fragment,
+so `source#trace/span` keeps the alert on the trace file.
+
+Every Guardana SARIF log carries `guardanaContentDigest/v1` (`Added in Guardana 1.9.0`) in
+its top-level `properties`, with the value `sha256:` followed by 64 hexadecimal digits, and
+remains valid SARIF 2.1.0. The digest covers the values in the rest of the log, so changes to
+white space or key order leave it valid and `scan` can replace the report when the digest
+matches. The digest is not a signature, as anyone who can write the file can compute it, so it
+cannot identify the writer.
+
 ## What JUnit keeps
 
 | In the run | JUnit testcase |
@@ -158,6 +172,11 @@ A rule that ran and found nothing has no testcase. The suite's `tests` attribute
 rules that ran plus the coverage-gap skips, not the testcase elements. JUnit carries no
 severity, taxonomy reference, verdict confidence or `evidence.detail`.
 
+Every Guardana JUnit report carries the `guardanaContentDigest/v1` digest described under
+"What SARIF keeps" (`Added in Guardana 1.9.0`) in an XML comment on the last line. It covers
+the text before that line and stays valid across changes to line endings, with the same use by
+`scan` and the same limits as the SARIF digest.
+
 ## What the collector keeps
 
 The collector stores a smaller envelope with its own version, rather than the saved run.
@@ -166,6 +185,10 @@ leaves out and how to read it back.
 
 ## See also
 
+- [`adopt-guardana.md`](adopt-guardana.md#evidence-checklist): what to keep with a saved run
+- [`adopt-guardana.md`](adopt-guardana.md#9-keep-evidence-and-gate-regressions): how a waiver
+  baseline and an accepted run differ, and
+  [the first cycle `guardana monitor` compares with](adopt-guardana.md#10-re-verify-on-a-schedule)
 - [`usage-run.md`](usage-run.md#the-document) — every field of the saved run
 - [`python-api.md`](python-api.md#read-a-saved-run-back) — `load_verification` and `Verification`
 - [`compatibility.md`](compatibility.md) — what stays stable, and from when

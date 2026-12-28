@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/adopt-guardana">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -225,19 +233,19 @@
 <tr>
 <td>A chatbot or RAG application behind an HTTP endpoint</td>
 <td><code>guardana probe --url URL --model MODEL</code>, with <code>--fixtures</code> for seeded retrieval checks</td>
-<td>beta</td>
+<td>stable (<code>--fixtures</code> is beta)</td>
 <td><a href="recipe-real-application.html">Check a real application</a>, <a href="usage-fixtures.html">Fixtures</a></td>
 </tr>
 <tr>
 <td>An MCP server</td>
 <td><code>guardana probe --mcp URL</code>; reads its manifest and authorization metadata and never calls a tool</td>
-<td>beta</td>
+<td>stable</td>
 <td><a href="usage-probe.html">Probe</a></td>
 </tr>
 <tr>
 <td>Answers your application already gave, or exchanges a probe kept</td>
 <td><code>guardana grade RECORDING --rules rules/</code></td>
-<td>beta</td>
+<td>stable</td>
 <td><a href="recipe-recorded-answers.html">Grade recorded answers</a></td>
 </tr>
 <tr>
@@ -255,13 +263,13 @@
 <tr>
 <td>Scheduled re-verification of a live endpoint</td>
 <td><code>guardana monitor</code></td>
-<td>beta</td>
+<td>stable</td>
 <td><a href="usage-monitor.html">Monitor</a></td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="1-install">1. Install</h2>
-<p>You need Python <code>3.11</code>, <code>3.12</code> or <code>3.13</code>. The distribution is <code>guardana-cli</code>; the command is <code>guardana</code>. Pick one launcher and use it for every later command. The examples below use <code>guardana</code> from an active environment; in a uv project, use <code>uv run guardana</code>. Without installing, keep the full <code>uvx --from guardana-cli guardana</code> prefix because it leaves <code>guardana</code> off <code>PATH</code>.</p>
+<p>Use a <a href="install.html">supported version of Python</a>. The distribution is <code>guardana-cli</code>; the command is <code>guardana</code>. Pick one launcher and use it for every later command. The examples below use <code>guardana</code> from an active environment; in a uv project, use <code>uv run guardana</code>. Without installing, keep the full <code>uvx --from guardana-cli guardana</code> prefix because it leaves <code>guardana</code> off <code>PATH</code>.</p>
 <pre><code class="language-bash"># In an active environment:
 pip install guardana-cli
 guardana --version
@@ -316,14 +324,15 @@ def test_models_pass_the_policy() -&gt; None:
     assert_secure(&quot;models&quot;, profile=Path(&quot;guardana.yaml&quot;))
 </code></pre>
 <p>More: <a href="usage-testing.html">Testing</a>, <a href="python-api.html">Python API</a></p>
-<h2 id="7-probe-a-staging-deployment-within-limits-beta">7. Probe a staging deployment within limits (beta)</h2>
+<h2 id="7-probe-a-staging-deployment-within-limits">7. Probe a staging deployment within limits</h2>
 <p>Before any request, get authorization for the target, use synthetic data and isolate tools that have side effects. Set <code>budgets:</code> in the profile with <code>max_requests</code>, <code>max_duration</code> and <code>max_requests_per_minute</code>; a retry is a request, and each judge keeps its own meter under the same ceilings. <code>guardana plan probe</code> prices the run and sends nothing; it needs no key and has no <code>--api-key-env</code>. Inspect what the target supports before you probe it. Exit <code>6</code> means a budget stops the run: the result is incomplete, never a pass.</p>
 <pre><code class="language-bash">guardana plan probe --url URL --model MODEL --profile guardana.yaml
 guardana target inspect --url URL --model MODEL --api-key-env STAGING_API_KEY
 guardana probe --url URL --model MODEL --api-key-env STAGING_API_KEY --profile guardana.yaml --format json --output run.json
 </code></pre>
 <p>More: <a href="safe-testing.html">Safe testing</a>, <a href="usage-plan.html">Plan a run</a>, <a href="usage-target.html">Inspect a target</a>, <a href="usage-probe.html">Probe</a></p>
-<h2 id="8-test-what-is-specific-to-your-application-beta">8. Test what is specific to your application (beta)</h2>
+<h2 id="8-test-what-is-specific-to-your-application">8. Test what is specific to your application</h2>
+<p><code>guardana fixtures</code>, the synthetic data used by <code>--fixtures</code>, and <code>guardana analyze-trace</code> are beta.</p>
 <p>For a RAG application, declare synthetic documents in <code>guardana-fixtures.yaml</code>, render them to <code>seed/documents.jsonl</code> and ingest them with your own pipeline before probing with <code>--fixtures</code>. The probe checks tenant-boundary markers and poisoned-document instructions that reach replies. For an MCP server, probe its manifest and authorization metadata without calling a tool. For a recorded agent execution, inspect the trace before you analyze it. To grade answers your application already gives, use <code>guardana grade</code>, which sends nothing to the application.</p>
 <pre><code class="language-bash">guardana fixtures render guardana-fixtures.yaml --out seed/
 # Ingest seed/documents.jsonl with your own pipeline before probing.
@@ -342,8 +351,45 @@ guardana scan path/to/project --profile guardana.yaml --baseline guardana-baseli
 guardana run inspect run.json
 guardana diff accepted-run.json run.json
 </code></pre>
+<h3 id="evidence-checklist">Evidence checklist</h3>
+<p>A saved run records most settings by digest: enough to tell that a file changed, not to show what it said. Keep the files beside the run so a reviewer can read both.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Keep</th>
+<th>What the run records of it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The saved run, written with <code>--format json --output</code></td>
+<td>Everything <code>guardana run inspect</code> and <code>guardana diff</code> read</td>
+</tr>
+<tr>
+<td>The profile named by <code>--profile</code>, and the waiver baseline named by <code>--baseline</code></td>
+<td>The digest of the resolved profile, and the waived findings without their reason or approver</td>
+</tr>
+<tr>
+<td>The fixtures file, for a probe with <code>--fixtures</code></td>
+<td>Its name, digest and tenants, and how many items it declares</td>
+</tr>
+<tr>
+<td><code>guardana-recipe.yaml</code> and <code>guardana-recipe.lock.yaml</code>, for a run started with <code>guardana recipe run</code></td>
+<td>The digest of each</td>
+</tr>
+<tr>
+<td>The Guardana version</td>
+<td><code>run.guardana.version</code>; install that version to repeat the run</td>
+</tr>
+<tr>
+<td>The repository state: the commit, and any uncommitted changes</td>
+<td><code>run.deployment.commit_sha</code>, only when the CI system provides the commit; otherwise note it yourself. Uncommitted changes are never recorded</td>
+</tr>
+</tbody>
+</table></div>
+<p>SARIF or collector data alone does not replace the saved run. <code>guardana diff</code> cannot read either one, and neither contains the profile digest, the list of scanned files, the observations or the assessments. SARIF also leaves out the Guardana version, severity names and evaluator verdicts; the collector's envelope also leaves out waived findings, coverage shortfalls and why a run stopped. See <a href="reading-results.html#what-sarif-keeps">what SARIF keeps</a> and <a href="usage-collector.html#what-the-envelope-leaves-out">what the envelope leaves out</a>.</p>
 <p>More: <a href="usage-run.html">Inspect a run</a>, <a href="usage-diff.html">Compare runs</a>, <a href="reading-results.html">Read results</a></p>
-<h2 id="10-re-verify-on-a-schedule-beta">10. Re-verify on a schedule (beta)</h2>
+<h2 id="10-re-verify-on-a-schedule">10. Re-verify on a schedule</h2>
 <p>Use <code>guardana monitor</code> to run active checks every interval. It alerts when a cycle fails the gate, when more checks cannot run than in its first cycle, or when a cycle is worse than the first by the rules <code>guardana diff</code> applies. It does not inspect traffic passively. It writes no saved run per cycle and has no <code>--output</code> or <code>--format</code>; use <code>--reporter</code> to forward alerts to a collector. It does not select <code>--preset monitor</code> by itself, so pass the policy you want. Budgets apply to each cycle.</p>
 <pre><code class="language-bash">guardana monitor --url URL --model MODEL --profile guardana.yaml --interval 300 --max-cycles 3
 </code></pre>
@@ -363,14 +409,19 @@ guardana scan path/to/project --profile guardana.yaml --baseline guardana-baseli
 <h2 id="what-a-pass-means">What a pass means</h2>
 <p>A pass covers the checks that run and the evidence they see. It is not a certification. Read the skipped, unverified and coverage lines, and the <a href="product-status.html#known-limitations">known limitations</a>, before you trust a green result.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/adopt-guardana.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/adopt-guardana.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

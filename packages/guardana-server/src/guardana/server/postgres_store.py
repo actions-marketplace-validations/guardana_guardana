@@ -27,7 +27,7 @@ from guardana.server.envelope import (
     VerdictIn,
 )
 from guardana.server.lifecycle import record_sighting
-from guardana.server.store import StoredSubmission
+from guardana.server.store import Added, StoredSubmission, content_digest, held_again
 from guardana.server.tenancy import TenantScope
 from psycopg import Connection, Cursor, IsolationLevel
 
@@ -140,6 +140,41 @@ def _deployment(row: tuple[Any, ...]) -> DeploymentIn | None:
     )
 
 
+# `rank` stops the recursion at `limit` itself, rather than relying on the outer query
+# reading only as many rows as it needs.
+_UNPINNED_SOURCES = """
+    with recursive found(source, rank) as (
+        (select source, 1 from submissions
+         where project_id = %(project)s
+         order by source limit 1)
+        union all
+        select (select later.source from submissions later
+                where later.project_id = %(project)s and later.source > found.source
+                order by later.source limit 1),
+               found.rank + 1
+        from found
+        where found.source is not null and found.rank < %(limit)s
+    )
+    select source from found where source is not null and rank <= %(limit)s
+"""
+_PINNED_SOURCES = """
+    with recursive found(source, rank) as (
+        (select source, 1 from submissions
+         where project_id = %(project)s and environment = %(environment)s
+         order by source limit 1)
+        union all
+        select (select later.source from submissions later
+                where later.project_id = %(project)s and later.environment = %(environment)s
+                      and later.source > found.source
+                order by later.source limit 1),
+               found.rank + 1
+        from found
+        where found.source is not null and found.rank < %(limit)s
+    )
+    select source from found where source is not null and rank <= %(limit)s
+"""
+
+
 class PostgresStore:
     """Keeps submissions in PostgreSQL. The durable half of the `Store` protocol.
 
@@ -163,7 +198,7 @@ class PostgresStore:
         with connect(self._url) as connection:
             yield connection
 
-    def add(self, scope: TenantScope, submission: Submission) -> bool:
+    def add(self, scope: TenantScope, submission: Submission) -> Added:
         """Store one submission and every finding it carries, in one transaction.
 
         One transaction because a submission whose findings were half written is a
@@ -176,6 +211,7 @@ class PostgresStore:
         """
         project = scope.require_project()
         submission = labelled_for(scope, submission)
+        digest = content_digest(submission)
         summary = submission.summary
         with (
             self._connection() as connection,
@@ -191,11 +227,11 @@ class PostgresStore:
                     model_digest, model_name, model_revision,
                     run_id, started_at, completed_at, tool_version, gate, evidence_mode,
                     requests, input_tokens, output_tokens, wall_time_seconds,
-                    api_key_id
+                    api_key_id, content_digest
                 ) values (%s, to_timestamp(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s,
                           %s, %s, %s, %s, %s, %s, %s, %s,
                           %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                          %s)
+                          %s, %s)
                 on conflict (project_id, (coalesce(environment, '')), run_id)
                     where run_id is not null do nothing
                 returning id
@@ -217,6 +253,7 @@ class PostgresStore:
                     *_label_values(submission.deployment),
                     *_run_values(submission.run),
                     scope.api_key_id,
+                    digest,
                 ),
             )
             row = cursor.fetchone()
@@ -224,7 +261,7 @@ class PostgresStore:
                 # The run is already stored. A retried pipeline job is not a failure
                 # and must not become one, and storing it twice would make
                 # "production got worse" answer from a duplicate.
-                return False
+                return self._held_again(cursor, project, submission, digest)
             submission_id = int(row[0])
             self._insert_findings(cursor, submission_id, _FINDINGS, submission.findings)
             self._insert_findings(cursor, submission_id, _UNVERIFIED, submission.unverified)
@@ -239,7 +276,35 @@ class PostgresStore:
             # a second source of time here makes old rows and new rows mean
             # different things.
             self._track(connection, project, submission.findings, self._seen_at())
-        return True
+        return Added.STORED
+
+    @staticmethod
+    def _held_again(
+        cursor: Cursor[tuple[Any, ...]], project: int, submission: Submission, digest: str
+    ) -> Added:
+        """Compare a submission whose run this project already holds in its environment.
+
+        Read by the same key the unique index enforces, so the comparison never reads a
+        run of another project or another environment.
+        """
+        run_id = submission.run.run_id if submission.run else None
+        if run_id is None:
+            return Added.NOT_COMPARED
+        environment = submission.deployment.environment if submission.deployment else None
+        cursor.execute(
+            """
+            select content_digest from submissions
+            where project_id = %s and coalesce(environment, '') = coalesce(%s, '')
+                and run_id = %s
+            """,
+            (project, environment, run_id),
+        )
+        held = cursor.fetchone()
+        if held is None:
+            # Retention removed the run after the insert met it, so nothing is held: an
+            # acknowledgement here would tell the agent a run is stored that is not.
+            raise RuntimeError(f"run {run_id} was removed while a retry was compared")
+        return held_again(held[0], digest, run_id)
 
     def _seen_at(self) -> datetime:
         """When this submission arrived, as a moment rather than an epoch."""
@@ -364,6 +429,23 @@ class PostgresStore:
             rows = list(reversed(cursor.fetchall()))
             by_submission = self._findings_for(cursor, [int(row[0]) for row in rows])
         return [_record(row, by_submission.get(int(row[0]), {})) for row in rows]
+
+    def sources(self, scope: TenantScope, limit: int) -> list[str]:
+        """Return the first `limit` sources, by name, this tenant holds submissions from.
+
+        Each step asks an index for the next name after the last one, so the work grows
+        with the sources listed and never with the submissions behind them.
+        """
+        project = scope.require_project()
+        # Two statements rather than one `(%s is null or environment = %s)`: a plan
+        # prepared for either case must still step through the index that case needs.
+        statement = _UNPINNED_SOURCES if scope.environment is None else _PINNED_SOURCES
+        with self._connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                statement,
+                {"project": project, "environment": scope.environment, "limit": limit},
+            )
+            return [str(row[0]) for row in cursor.fetchall()]
 
     @staticmethod
     def _findings_for(

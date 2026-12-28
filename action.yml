@@ -21,10 +21,10 @@ inputs:
   version:
     description: >-
       guardana-cli version to run. Defaults to the version this Action tag ships,
-      so a workflow pinned to `guardana/guardana@v1.0` keeps running the CLI that
+      so a workflow pinned to `guardana/guardana@v1.9` keeps running the CLI that
       tag was released with. Pass `latest` to always take the newest release.
     required: false
-    default: "1.0.0"
+    default: "1.9.1"
   sarif-file:
     description: "Where to write the SARIF report."
     required: false
@@ -46,7 +46,7 @@ runs:
       # this one calls is a moving tag inside every workflow that calls *this* one:
       # a compromised `v7` would run in other people's pipelines under Guardana's
       # name, which is the supply-chain risk this project scans for.
-      uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Install Guardana
       id: install
@@ -96,8 +96,8 @@ runs:
             [ -n "$arg" ] && scan_args+=("$arg")
           done <<< "$parsed"
         fi
-        # `--output`, not a shell redirection: the CLI refuses a destination it reads
-        # or cannot create, where a redirection empties the file before the scan.
+        # Use --output so the scan can check the destination before writing.
+        # Shell redirection would empty the file before the scan.
         started="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/guardana-scan-started.$$"
         : > "$started"
         sleep 1
@@ -113,9 +113,11 @@ runs:
           echo "reported=false" >> "$GITHUB_OUTPUT"
         fi
 
+    # Only the report this scan wrote is evidence for this run; an older file at the same
+    # path is not, whatever the scan exited with.
     - name: Upload SARIF to code scanning
-      if: ${{ inputs.upload-sarif == 'true' && always() }}
-      uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.scan.outputs.reported == 'true' }}
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       with:
         sarif_file: ${{ inputs.sarif-file }}
 

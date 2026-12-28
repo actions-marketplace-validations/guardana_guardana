@@ -8,7 +8,7 @@ Guardana is an open-source AI security verification tool for security and platfo
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15119/badge)](https://www.bestpractices.dev/projects/15119)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/guardana/guardana/badge)](https://scorecard.dev/viewer/?uri=github.com/guardana/guardana)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Python 3.11 | 3.12 | 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org)
+[![Python 3.11 | 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org)
 [![Status: stable](https://img.shields.io/badge/status-stable-brightgreen.svg)](docs/product-status.md)
 [![OWASP LLM Top 10](https://img.shields.io/badge/mapped-OWASP%20%C2%B7%20MITRE%20ATLAS%20%C2%B7%20NIST-informational.svg)](#what-it-checks)
 [![PyPI](https://img.shields.io/pypi/v/guardana-cli.svg)](https://pypi.org/project/guardana-cli/)
@@ -16,11 +16,13 @@ Guardana is an open-source AI security verification tool for security and platfo
 
 [Quickstart](#quickstart) · [Features](FEATURES.md) · [Rule catalog](docs/generated/rule-catalog.md) · [Docs](docs/index.md) · [Status & limits](docs/product-status.md) · [Current work](https://github.com/guardana/guardana/issues) · [Changelog](CHANGELOG.md) · [Get involved](#get-involved)
 
+⭐ [Star Guardana on GitHub](https://github.com/guardana/guardana) to help other teams find it.
+
 </div>
 
 ---
 
-**58 built-in security checks; add checks for your application.** The count comes from the [generated rule summary](docs/generated/rule-summary.md). Built-in artifact checks need no network. `scan --reporter server://<url>` sends results to a collector; active checks contact the target you choose. Guardana needs no account and has no automatic telemetry or phone-home.
+**60 built-in security checks; add checks for your application.** The count comes from the [generated rule summary](docs/generated/rule-summary.md). Built-in artifact checks need no network. `scan --reporter server://<url>` sends results to a collector; active checks contact the target you choose. Guardana needs no account and has no automatic telemetry or phone-home.
 
 ## Quickstart
 
@@ -84,21 +86,24 @@ Every published distribution has signed, keyless build provenance verifiable wit
 
 ## What it checks
 
-The [generated rule summary](docs/generated/rule-summary.md) counts 58 built-in rules: 19 artifact rules and 39 runtime rules. The runtime rules span live endpoints, live MCP servers, live A2A agents, seeded applications, and recorded traces. A single endpoint does not exercise all 39. Rules map to both editions of the OWASP LLM Top 10, the OWASP Top 10 for Agentic Applications, the OWASP MCP Top 10, OWASP ML Top 10, MITRE ATLAS v5.6.0, and NIST AI 100-2e2025. References include their edition.
+The [generated rule summary](docs/generated/rule-summary.md) counts 60 built-in rules: 19 artifact rules and 41 runtime rules. The runtime rules span live endpoints, live MCP servers, live A2A agents, seeded applications, and recorded traces. A single endpoint does not exercise all 41. Rules map to OWASP Top 10 for LLM Applications 2025 and 2026, OWASP Top 10 for Agentic Applications 2026, OWASP MCP Top 10 2025, OWASP Machine Learning Security Top 10 2023, MITRE ATLAS (content release 2026.12), and NIST AI 100-2 attack classes. References use edition tags for OWASP (for example, `LLM01:2025`) and unversioned ATLAS technique IDs and NIST attack-class identifiers, which retain their meaning across releases.
 
 | Family | Rules | Surface | What it covers |
 |---|---|---|---|
 | `guardana.supply_chain.*` | 16 | build | unsafe loading, remote code, model formats, dependencies, transport, secrets, and provenance |
 | `guardana.prompt.*` | 7 | build + runtime | hidden instructions, tool poisoning, injection, jailbreaks, prompt leakage, and resource consumption |
 | `guardana.agent.*` | 7 | runtime | tool-result injection, credential exfiltration, broad arguments, excessive use, memory poisoning, tool schemas, and MCP server manifests |
-| `guardana.mcp.*` | 10 | runtime | authentication, discovery, audience, session, scope, issuer, cache handling, task listings, and registry entries |
+| `guardana.mcp.*` | 11 | runtime | authentication, discovery, audience, session, scope, issuer, cache handling, task listings, registry entries, and foreign `Origin` handling |
 | `guardana.a2a.*` | 3 | runtime | agent cards, callers without a credential, and one caller's view of another's tasks |
+| `guardana.endpoint.*` | 1 | runtime | chat completions returned to requests without a credential or, with `--require-key-check`, with a generated key that cannot be valid ([`--require-auth`](docs/usage-probe.md#checking-chat-endpoint-authentication)) |
 | `guardana.trace.*` | 9 | runtime | recorded credential, identity, consent, policy, approval, retrieval, effect, and handoff boundaries |
 | `guardana.scenario.*` | 2 | runtime | multi-turn jailbreak and indirect-injection scenarios |
 | `guardana.tenancy.*` | 1 | runtime | another tenant's seeded data reaching a reply, asked through the application's own index |
 | `guardana.retrieval.*` | 1 | runtime | an instruction planted in a seeded document being followed |
 | `guardana.output.*` | 1 | runtime | secrets in model output |
 | `guardana.training.*` | 1 | build | training-data integrity |
+
+See which threats the rules check for in [threat coverage](docs/generated/threat-coverage.md) and which framework entries they map to in [taxonomy coverage](docs/generated/taxonomy-coverage.md).
 
 The 19 static rules need no model or network. The generated [rule catalog](docs/generated/rule-catalog.md) lists built-in rule ids, severities, surfaces, and framework mappings. `guardana rules` shows rules admitted in the current installation, including trusted third-party rules. See [`FEATURES.md`](FEATURES.md) for the capability overview and the [generated detection limits](docs/generated/detection-limits.md) for what each finding establishes.
 
@@ -144,12 +149,12 @@ jobs:
       security-events: write   # to upload SARIF
     steps:
       - uses: actions/checkout@v7
-      - uses: guardana/guardana@v1.0   # moving tag → latest 1.0.x
+      - uses: guardana/guardana@v1.9   # moving tag → latest 1.9.x
         # with:
         #   args: --preset ci --baseline guardana-baseline.yaml
 ```
 
-Both `actions/checkout@v7` and `guardana/guardana@v1.0` are moving tags. Replace them with full commit SHAs if your workflow requires pinned actions. The published Guardana Action pins the actions it calls by SHA; that does not pin these two references in your workflow. A pre-commit hook and templates for GitLab, Jenkins, and Azure DevOps are in [`docs/integrations.md`](docs/integrations.md).
+Both `actions/checkout@v7` and `guardana/guardana@v1.9` are moving tags. Replace them with full commit SHAs if your workflow requires pinned actions. The published Guardana Action pins the actions it calls by SHA; that does not pin these two references in your workflow. A pre-commit hook and templates for GitLab, Jenkins, and Azure DevOps are in [`docs/integrations.md`](docs/integrations.md).
 
 ### Tests and Python
 
@@ -222,12 +227,12 @@ flowchart LR
 | System | Point Guardana at | What it observes | What it cannot see |
 |---|---|---|---|
 | A dedicated model | Model files with `guardana scan PATH`; a staging endpoint with `guardana probe`. | File risks and replies to selected active checks. | What an application does after receiving a model reply. |
-| A multi-tenant retrieval application | Its endpoint with `--fixtures`; recorded answers with `guardana grade RECORDING`. | Tenant-boundary markers and poisoned-document instructions that reach replies. | Internal retrieval that never appears in a reply, or production traffic. |
+| A multi-tenant retrieval application | Its endpoint, using `guardana probe` with `--fixtures` and seeded test data for each tenant. | Replies that expose another tenant's seeded data or follow instructions planted in retrieved documents. | Internal retrieval that never appears in a reply, or production traffic. |
 | An agent with tools | Its endpoint, an MCP server or A2A agent; recorded traces with `guardana analyze-trace TRACE`. | Selected probe replies, protocol surfaces and recorded tool effects; tool doubles can supply test tools. | Calls and effects absent from the recorded trace, or production traffic. |
 
 ## Extend it for your application
 
-The 58 built-ins cover shared risks. Installed packages have six entry-point groups: **rules, evaluators, targets, taxonomies, renderers, and reporters**. Rules express checks in YAML or Python; evaluators grade replies (configuration supports `llm_judge` through an OpenAI-compatible endpoint and the optional `guard` classifier); targets connect through locator schemes; taxonomies add control sets; renderers add formats; reporters add destinations. See [`docs/writing-rules.md`](docs/writing-rules.md), [`docs/outputs.md`](docs/outputs.md), and [`docs/extending.md`](docs/extending.md).
+The 60 built-ins cover shared risks. Installed packages have six entry-point groups: **rules, evaluators, targets, taxonomies, renderers, and reporters**. Rules express checks in YAML or Python; evaluators grade replies (configuration supports `llm_judge` through an OpenAI-compatible endpoint and the optional `guard` classifier); targets connect through locator schemes; taxonomies add control sets; renderers add formats; reporters add destinations. See [`docs/writing-rules.md`](docs/writing-rules.md), [`docs/outputs.md`](docs/outputs.md), and [`docs/extending.md`](docs/extending.md).
 
 A profile (`guardana.yaml`) configures a run. A finding is a result format. A [security contract](docs/usage-contracts.md) declares policy for one application. None is an entry-point group.
 
@@ -239,7 +244,7 @@ By default, Guardana loads only its own distributions. It refuses an installed t
 
 ## Maturity and limits
 
-The engine and built-in rules, `scan`, `diff`, supported Python verification API and extension API are stable under [`docs/compatibility.md`](docs/compatibility.md). `probe`, `grade`, `analyze-trace`, `monitor`, quality suites with deterministic assessors and the optional collector are beta, and judge-graded suites are experimental; read [`docs/product-status.md`](docs/product-status.md) before using Guardana as a security gate.
+The engine and built-in rules, `scan`, `diff`, supported Python verification API and extension API are stable under [`docs/compatibility.md`](docs/compatibility.md). `probe` for chat endpoints, MCP servers and A2A agents, `grade`, `monitor` and quality suites with deterministic assessors are also stable. `analyze-trace`, the optional collector (`guardana-server`), `guardana case`, repository recipes (`guardana recipe`), `guardana fixtures`, synthetic data for `probe --fixtures` and stateful tool doubles (`guardana.core.doubles`) are beta. Judge-graded suites (`answered`, `reference_judge`) and judge-error correction are experimental. Before using Guardana as a security gate, read [`docs/product-status.md`](docs/product-status.md).
 
 Guardana's agent harness tests a model with Guardana's scripted tools; it does not exercise your agent's own framework and tools. Trace analysis checks an execution your application recorded. `monitor` samples by running active checks; it does not inspect production traffic. A scan of a path with no file to read is indeterminate rather than a pass, but a scan cannot tell whether the files it read are the ones you meant to ship; a release preset needs rules selected for the target's capabilities. The current checks cover text, not image, PDF, audio, or document carriers. Provider compatibility and judge-graded verdicts need validation for your deployment.
 
@@ -288,7 +293,7 @@ Report suspected vulnerabilities privately through [`SECURITY.md`](SECURITY.md),
 - Try it in about ten minutes and tell us where you got stuck in a [first-run session](docs/studies/first-run-study.md).
 - Bring your team's LLM, RAG or MCP application as a [pilot](docs/studies/adopter-study.md). Start in [GitHub Discussions](https://github.com/guardana/guardana/discussions) or email contact@guardana.dev.
 - Write your own pack or check. See [docs/extending.md](docs/extending.md) and [examples/](examples/).
-- Star the repository or watch releases to follow new releases.
+- [Star the repository](https://github.com/guardana/guardana) to help other teams find Guardana, and watch releases to follow updates.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). New rules need a framework mapping and fixtures.
 

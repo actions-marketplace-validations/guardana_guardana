@@ -47,9 +47,10 @@ measured, its judge's error could not be corrected, ungraded trials leave its pa
 rate on both sides of its bar, a corrected rate clears the bar while the raw rate and
 the corrected lower limit do not, or the suite raised before it concluded — or **coverage
 no run can do without was not there**: a scanned path held no file other than
-`.guardanaignore` files (`empty_target`), or a rule attempted cases and graded none of
-them, or fewer than `fail_on.min_graded_share` (`ungraded_cases`). If indeterminate and
-clean shared a code, a broken setup would read as a green build.
+`.guardanaignore` files, the JSON, SARIF or JUnit report the scan was about to replace
+or its `<stem>.exchanges.jsonl` (`empty_target`), or a rule attempted cases and graded
+none of them, or fewer than `fail_on.min_graded_share` (`ungraded_cases`). If
+indeterminate and clean shared a code, a broken setup would read as a green build.
 
 The second of those is worth stating on its own, because it is the one that looks
 like a completed run. An endpoint answering every request with an empty message — a
@@ -115,6 +116,11 @@ error: rules.include contains unmatched patterns: "guardana.supply_chain.code_ex
 A selection the policy narrows to nothing with every pattern matched — each rule
 excluded, or for another kind of target — still runs no rule and exits `2`.
 
+If a file, rule path or destination named on the command line or in the profile's
+`rules.paths` cannot be inspected, such as one inside a directory that can be listed but
+not entered or a link that leads back to itself, the command exits `3` before doing any
+work. A path that does not exist keeps the meaning each command gives it.
+
 **`7` is honest partiality.** Ctrl-C is neither a pass nor a completed failure.
 Nothing the command had not yet written is written afterwards, and the code says
 the run did not finish. Stopping `guardana monitor` with Ctrl-C exits `7` too, even
@@ -162,8 +168,9 @@ judge meter could exceed the request budget — `trace inspect` grades nothing, 
 it has no verdict to report and says what is missing in its output instead.
 `grade` uses the codes `probe` uses, with no target to be unavailable: `3` also covers a
 recording that cannot be read, one a probe kept at other trials per case than the run
-grades, and an `--output` that would replace or remove the recording, `4` a judge that
-cannot be reached, and `2` a run that graded nothing
+grades, an `--output` that would replace or remove the recording, and a recording refused
+by `--require-run-digest` because no saved run beside it records a matching exchanges
+digest, `4` a judge that cannot be reached, and `2` a run that graded nothing
 ([`usage-grade.md`](usage-grade.md)). Before reading anything, `scan`, `probe`, `grade`,
 `analyze-trace` and `import-observations` exit `3` when `--output` or its sidecar path
 (`<stem>.exchanges.jsonl`) is a file they read: one named on the command line (the scanned
@@ -175,15 +182,18 @@ guard's `adapter`; `recipe run` refuses the same profile files inside its
 `output.directory`; `analyze-trace` also exits `3` when `--write-trace` is `--output`, its
 sidecar path or such a file, a file in a `--rules` or `--contract` directory included.
 For `probe`, `--output` also refuses an existing file named by an argument of the stdio `--mcp` command, with exit `3` before anything is written or the server started.
-After scanning and before writing, `scan` exits `3` when `--output` or its sidecar path is
-a file it scanned, other than an earlier saved run and the exchanges a saved run beside it
-records by digest. `run migrate` exits `3` when the sidecar path of `--output`
+After scanning and before writing, `scan` exits `3` when `--output` or its sidecar path
+is a file it scanned, except for an earlier saved run, exchanges a saved run beside them
+records by digest, or a SARIF or JUnit report whose content matches the digest it
+carries. Text reports (`--format human`), reports with a mismatched digest, SARIF or
+JUnit reports without a digest from Guardana `1.8.1` or earlier, and a directory named
+by `--output` all give exit `3`.
+`run migrate` exits `3` when the sidecar path of `--output`
 is its input; writing over the input itself is migrating in place. It also exits `3`
 when `--output` is the input's own sidecar or the destination cannot be written; the
 destination is then left as it was. `scan --write-baseline` and
 `probe --mcp … --write-mcp-pin` exit `3` beside `--output` or when their file cannot be
-written; the pin command also refuses a destination it reads (a profile, rule file, dataset a suite reads, pin, registry entry or file the profile names) before sending or reading anything. It also refuses an existing file named by an argument of the stdio `--mcp` command, with exit `3` before anything is written or the server started. An argument joining an option and a path, such as `--config=conf.json`, is not recognised as a file. `probe` exits `3` for an MCP-only flag without `--mcp`; `recipe run` exits `3`
-for a recipe that names a file inside its own `output.directory`.
+written; the pin command also refuses a destination it reads (a profile, rule file, dataset a suite reads, pin, registry entry or file the profile names) before sending or reading anything. It also refuses an existing file named by an argument of the stdio `--mcp` command, with exit `3` before anything is written or the server started. An argument joining an option and a path, such as `--config=conf.json`, is not recognised as a file. `probe` exits `3` for an MCP-only flag without `--mcp`; `recipe run` exits `3` for a recipe that names a file inside its own `output.directory`. Both `recipe run` and `recipe lock` exit `3` if the recipe file has the name of a file the run writes.
 `probe --keep-exchanges` exits `3` before sending anything when its sidecar path holds
 exchanges the other saved run of the pair (`<stem>` or `<stem>.json`) records, or a file
 the run saved at `--output` does not record by digest.
@@ -240,39 +250,3 @@ or `3` for a recording it cannot read ([`usage-case.md`](usage-case.md)). `rule 
 `3` when a suite holds pairs its evaluator cannot regrade without sending.
 
 An unused code is better than a second table.
-
-### Changed in 0.21.0
-
-**A run where every check declined now exits `2` instead of `0`.** The guard for
-"nothing was verified" counted rules that *ran*, and a rule that ran and could not
-grade cleared it exactly like one that ran and concluded. Measured against a live
-endpoint returning an empty message: twenty-three checks, every one of them
-reporting it could not grade, exit `0`, and `gate: pass` written into the saved run.
-
-A pipeline that was green because its endpoint had stopped answering will now be
-red. That is the change working, and it is the only situation it affects — a run
-with a single concluded check is unaffected.
-
-### Fixed in 0.7.1
-
-Two commands did not honour the table it took 0.7 to write.
-
-- **An unreadable saved run exited `1`.** `run inspect`, `run migrate` and `diff`
-  let the manifest reader's own exception escape, so the user got a traceback and
-  a code that says "a finding failed the policy" — the one thing a broken input
-  file is not. `run inspect` and `run migrate` now report `3`; `diff` reports `2`,
-  because a comparison with an unreadable side is one that could not be made.
-- **`scan --write-baseline` exited `1` where `baseline create` exited `2`** for
-  the identical situation. Codes are read by pipelines that never see the message
-  beside them, so a code meaning two things means nothing.
-
-## Changed in 0.7 — breaking
-
-Before 0.7, `2` meant three unrelated things: a bad baseline file, an unreachable
-endpoint, and an impossible comparison. Those are now `3`, `4` and `2`
-respectively, and `6` and `7` are new. `0` and `1` are unchanged.
-
-There is deliberately no compatibility mode. A flag that made the same command
-mean different things for two users would be a worse contract than a single
-breaking change announced in the changelog — and everything that moved, moved
-between non-zero codes, so no pipeline turns green by accident.

@@ -87,6 +87,30 @@ def test_the_manifest_declares_the_generated_target_and_a_schema_older_builds_re
     assert "class AcmeRulesTarget(Target)" in (tmp_path / PACKAGE / "target.py").read_text()
 
 
+def test_the_generated_target_hides_no_file_whose_name_holds_a_stray_dot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file left out of the suffix a rule asks for is read by no rule and reported by none."""
+    runner.invoke(app, ["new-pack", "eta-rules", "--dir", str(tmp_path / "pack")])
+    monkeypatch.syspath_prepend(str(tmp_path / "pack" / "src"))
+    for name in [m for m in sys.modules if m == "eta_rules" or m.startswith("eta_rules.")]:
+        monkeypatch.delitem(sys.modules, name)
+    files = tmp_path / "files"
+    files.mkdir()
+    for name in ("model.PKL", "..pkl", "weights.", ".pkl", "run.py", "..py"):
+        (files / name).write_text("pass\n", encoding="utf-8")
+
+    target = importlib.import_module("eta_rules.target").EtaRulesTarget(files)
+
+    assert [path.name for path in target.iter_files((".pkl",))] == ["..pkl", "model.PKL"]
+    assert [path.name for path in target.iter_files(("",))] == [".pkl", "weights."]
+    assert [target.python_source(files / name) is None for name in ("run.py", "..py", ".pkl")] == [
+        False,
+        False,
+        True,
+    ]
+
+
 def test_the_templates_extension_api_range_still_accepts_this_builds_api(tmp_path: Path) -> None:
     """Without this the scaffold keeps emitting a range that was right once.
 
@@ -218,10 +242,12 @@ def test_a_rule_citing_the_packs_own_taxonomy_loads_once_its_taxonomies_are_regi
     assert "ZH-02" in cited
 
 
-def test_the_pack_pins_the_core_minor_it_was_made_with(tmp_path: Path) -> None:
-    """The target reads sources through a name outside the surface, so a minor may move it."""
+def test_the_pack_requires_the_core_it_was_made_with_up_to_the_next_major(
+    tmp_path: Path,
+) -> None:
+    """Everything the scaffold imports is in the supported surface, which a minor keeps."""
     runner.invoke(app, ["new-pack", "acme-rules", "--dir", str(tmp_path)])
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())["project"]
-    major, minor = (int(part) for part in __version__.split(".")[:2])
+    major = int(__version__.split(".")[0])
 
-    assert project["dependencies"] == [f"guardana-core>={__version__},<{major}.{minor + 1}"]
+    assert project["dependencies"] == [f"guardana-core>={__version__},<{major + 1}"]

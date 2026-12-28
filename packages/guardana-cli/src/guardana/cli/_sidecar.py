@@ -1,10 +1,13 @@
 """The exchanges a probe keeps beside its saved run, as every command that reads one finds it."""
 
 import hashlib
+import os
 from collections.abc import Iterable
 from pathlib import Path
 
 import typer
+from guardana.cli._paths import is_directory, is_file
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.recording import Recording
 from guardana.core.report import ReportLoadError, load_report
@@ -14,11 +17,27 @@ _SIDECAR_SUFFIX = ".exchanges.jsonl"
 
 
 def same_file(path: Path, other: Path) -> bool:
-    """Whether two paths name one file, also through another case or a hard link."""
+    """Whether two paths name one file, also through another case or a hard link.
+
+    A path that cannot be opened, a link that leads back to itself included, is compared
+    by where it resolves to as far as it can be followed.
+    """
     try:
         return path.samefile(other)
-    except OSError:
-        return path.resolve() == other.resolve()
+    except (OSError, ValueError):
+        return _followed(path) == _followed(other)
+
+
+def _followed(path: Path) -> Path:
+    """Return where `path` leads as far as its links can be followed.
+
+    Before Python 3.13 `Path.resolve` raises for a link that loops and `realpath` for one
+    that cannot be read; later versions stop at the link, as this does.
+    """
+    try:
+        return Path(os.path.realpath(path))
+    except (OSError, ValueError):
+        return path if path.parent == path else _followed(path.parent) / path.name
 
 
 def refuse_writing_over_an_input(
@@ -37,7 +56,7 @@ def refuse_writing_over_an_input(
     if output is None:
         return
     for given in inputs:
-        if given is None or given.is_dir():
+        if given is None or is_directory(given):
             continue
         described = what or f"{given}, which this command reads"
         if not in_place and same_file(output, given):
@@ -49,7 +68,7 @@ def refuse_writing_over_an_input(
             )
         else:
             continue
-        typer.echo(f"error: {problem} — choose another --output", err=True)
+        say(f"error: {problem} — choose another --output")
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
 
 
@@ -97,7 +116,7 @@ def runs_beside(recording: Path) -> tuple[Path, ...]:
     return tuple(
         run
         for run in candidates
-        if run.name in names and run.is_file() and same_file(exchanges_path(run), recording)
+        if run.name in names and is_file(run) and same_file(exchanges_path(run), recording)
     )
 
 
@@ -123,11 +142,31 @@ def warn_unless_its_run_recorded(path: Path, recording: Recording) -> None:
     is named. A warning and never a refusal: the recording is graded as given, and one with
     no run beside it is read as any recording is.
     """
-    read = recording.digest
-    digest = read.digest if read is not None else "not digested"
-    problems = [_problem(path, run, digest) for run in runs_beside(path)]
+    problems = _problems(path, recording)
     if problems and all(problem is not None for problem in problems):
         _warn(str(problems[0]))
+
+
+def refusal_unless_its_run_recorded(path: Path, recording: Recording) -> str | None:
+    """Say why no saved run beside `path` vouches for its exchanges, or None when one does.
+
+    Unlike the warning, a recording with no run beside it is refused as well: the check was
+    asked for, and nothing it could compare against is there.
+    """
+    problems = _problems(path, recording)
+    if not problems:
+        return (
+            f"no saved run beside {path} records its exchanges; a probe keeps them in "
+            f"<stem>.exchanges.jsonl beside the run it saved as <stem>.json or <stem>"
+        )
+    return None if None in problems else problems[0]
+
+
+def _problems(path: Path, recording: Recording) -> list[str | None]:
+    """Say, for each saved run beside `path`, why it does not vouch for the recording."""
+    read = recording.digest
+    digest = read.digest if read is not None else "not digested"
+    return [_problem(path, run, digest) for run in runs_beside(path)]
 
 
 def _problem(path: Path, run: Path, digest: str) -> str | None:
@@ -147,4 +186,4 @@ def _problem(path: Path, run: Path, digest: str) -> str | None:
 
 
 def _warn(problem: str) -> None:
-    typer.echo(f"warning: {problem}; grading it as given", err=True)
+    say(f"warning: {problem}; grading it as given")

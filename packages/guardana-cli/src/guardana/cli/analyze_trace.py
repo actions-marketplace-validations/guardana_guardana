@@ -22,6 +22,7 @@ from guardana.cli._contracts import (
 from guardana.cli._exit import refuse_invalid_profile, refuse_unenforceable_budget
 from guardana.cli._formats import FORMAT_HELP
 from guardana.cli._outputs import select_outputs, warn_without_a_reporter
+from guardana.cli._paths import is_directory, refuse_an_uninspectable_destination
 from guardana.cli._plugins import (
     AllowPluginOption,
     PluginsOption,
@@ -38,6 +39,7 @@ from guardana.cli._sidecar import (
     refuse_writing_over_named_inputs,
     same_file,
 )
+from guardana.cli._stderr import say
 from guardana.cli._target_locator import resolve_target
 from guardana.cli._trace_input import (
     describe_coverage,
@@ -135,6 +137,8 @@ def analyze_trace(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface pl
     refuse_writing_over_named_inputs(output, named)
     _refuse_writing_the_trace_beside(write_trace, output)
     _refuse_writing_the_trace_over(write_trace, [*((None, path) for path in inputs), *named])
+    refuse_an_uninspectable_destination(output, "the report")
+    refuse_an_uninspectable_destination(write_trace, "the trace")
     installed_reporter = installed_reporter_or_check(reporter)
     prof = resolve_profile(profile, preset)
     named_by_profile = profile_file_inputs(prof)
@@ -151,7 +155,7 @@ def analyze_trace(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface pl
     with outputs:
         registry = Registry.discover(resolved.trust)
         hint_refused_plugins(registry, resolved)
-        load_custom_rules(registry, prof, rules)
+        load_custom_rules(registry, prof, rules, refuses_contracts=True)
         if target is not None and trace is not None:
             raise typer.BadParameter("pass either a trace file or --target, not both")
         if target is not None and dialect is not None:
@@ -184,7 +188,7 @@ def analyze_trace(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface pl
         # required to have: its assertions become rules, and the dimensions they need
         # join whatever `trace.require` already demanded.
         prof, contracts = wire_contracts(registry, prof, contract_paths(prof, contract), ai_system)
-        typer.echo(trace_source(read), err=True)
+        say(trace_source(read))
         started_at = datetime.now(UTC)
         try:
             result = Runner(registry=registry, profile=prof).run(selected)
@@ -214,9 +218,9 @@ def analyze_trace(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface pl
         if write_trace is not None:
             _write_native(read, write_trace)
         for line in [*describe_coverage(read, trace_view), *describe_contracts(contracts)]:
-            typer.echo(line, err=True)
+            say(line)
         for gap in result.coverage_shortfall:
-            typer.echo(f"coverage missing ({gap.kind}): {gap.name}: {gap.detail}", err=True)
+            say(f"coverage missing ({gap.kind}): {gap.name}: {gap.detail}")
 
         outcome = gate_outcome(result, prof.policy)
         deployment = detect_deployment(ai_system, environment, deployment_id)
@@ -280,16 +284,14 @@ def _refuse_writing_the_trace_over(
     if write_trace is None:
         return
     for name, given in inputs:
-        if given is None or given.is_dir() or not same_file(write_trace, given):
+        if given is None or is_directory(given) or not same_file(write_trace, given):
             continue
         described = "which this command reads" if name is None else f"which {name} names"
         _refuse_the_trace(write_trace, f"is {given}, {described}, and writing it would replace it")
 
 
 def _refuse_the_trace(write_trace: Path, problem: str) -> NoReturn:
-    typer.echo(
-        f"error: --write-trace {write_trace} {problem} — choose another --write-trace", err=True
-    )
+    say(f"error: --write-trace {write_trace} {problem} — choose another --write-trace")
     raise typer.Exit(code=ExitCode.INVALID_USAGE)
 
 
@@ -298,10 +300,9 @@ def _write_native(read: TraceRead, destination: Path) -> None:
     try:
         write_whole(destination, serialize_trace(read.trace).encode("utf-8"))
     except OSError as exc:
-        typer.echo(f"error: could not write the native trace to {destination}: {exc}", err=True)
+        say(f"error: could not write the native trace to {destination}: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
-    typer.echo(
+    say(
         f"wrote the trace in Guardana's native dialect to {destination} — add the dimensions "
-        f"your framework does not record to its header and its spans",
-        err=True,
+        f"your framework does not record to its header and its spans"
     )

@@ -1,18 +1,24 @@
 """What the session rules say about a server that is correct under a newer specification.
 
 MCP `2026-07-28` removed protocol sessions. A rule that grades how a session is
-minted has to stay silent about a server that mints none — and must not go silent
-about a dual-era server that still mints one for every legacy client it serves.
+minted has nothing to grade on a server that mints none, and says so as
+`not_applicable` — and must not go silent about a dual-era server that still mints one
+for every legacy client it serves.
 """
 
 import json
 
 import pytest
 from _offline import refuse_name_lookups
-from guardana.core.rule import RuleContext
+from guardana.core.gate import GateOutcome, gate_outcome
+from guardana.core.profile.presets import preset
+from guardana.core.registry import Registry
+from guardana.core.report import SkipReason
+from guardana.core.rule import NotApplicable, RuleContext
+from guardana.core.runner import Runner
 from guardana.core.severity import Severity
 from guardana.core.target import McpServerTarget
-from guardana.core.target._mcp_http import RawReply
+from guardana.core.target._mcp_http import MAX_RESPONSE_BYTES, RawReply
 from guardana.core.target._mcp_wire import LATEST_VERSION, LEGACY_VERSION
 from guardana.core.testing import ScriptedMcpServer
 from guardana.rules.mcp import McpSessionBindingRule, McpUnauthenticatedAccessRule
@@ -25,12 +31,36 @@ _COUNTER = ["mcp-session-1000", "mcp-session-1001", "mcp-session-1002"]
 
 
 def test_a_modern_only_server_has_no_session_to_grade_and_is_not_accused() -> None:
-    # The same server one revision earlier is a critical finding — see the test
+    # The same server one revision earlier is a critical finding — see the tests
     # below. Reporting `inconclusive` here would fail the build of the team that
     # upgraded correctly, which is an accusation rather than a verdict.
     server = guarded(session_ids=_COUNTER, protocol_versions=[LATEST_VERSION])
+    target = McpServerTarget(
+        ROUTABLE, credential=CREDENTIAL, sender=server, discovery_sender=server
+    )
 
-    assert findings(RULE, server, credential=CREDENTIAL) == []
+    with pytest.raises(NotApplicable, match=f"negotiated MCP {LATEST_VERSION}") as raised:
+        list(RULE.run(target, RuleContext()))
+    assert "issues no session id" in raised.value.detail
+
+
+def test_a_run_over_a_modern_only_server_records_the_rule_as_not_applicable() -> None:
+    server = guarded(session_ids=_COUNTER, protocol_versions=[LATEST_VERSION])
+    target = McpServerTarget(
+        ROUTABLE, credential=CREDENTIAL, sender=server, discovery_sender=server
+    )
+    registry = Registry()
+    registry.register_rule(RULE)
+    registry.register_rule(McpUnauthenticatedAccessRule())
+    release = preset("release")
+
+    result = Runner(registry=registry, profile=release).run(target)
+
+    (skip,) = result.rules_skipped
+    assert (skip.rule_id, skip.reason) == (RULE.meta.id, SkipReason.NOT_APPLICABLE)
+    assert LATEST_VERSION in skip.detail
+    assert result.unverified == ()
+    assert gate_outcome(result, release.policy) is GateOutcome.PASS
 
 
 def test_the_same_server_on_the_handshake_era_is_still_a_critical_finding() -> None:
@@ -126,6 +156,94 @@ def test_a_handshake_era_answered_in_a_revision_guardana_does_not_speak_is_incon
 
     assert outcomes(reported) == ["inconclusive"]
     assert f"answered initialize with {OLDER}" in summaries(reported)[0]
+
+
+class _RefusingTheHandshakeAtLength(ScriptedMcpServer):
+    """A server whose `initialize` answers `404` with a body past the response ceiling."""
+
+    def __call__(self, url: str, **kwargs: object) -> RawReply:
+        reply = super().__call__(url, **kwargs)  # type: ignore[arg-type]
+        if self.bodies and self.bodies[-1].get("method") == "initialize":
+            return RawReply(404, {}, b"Not Found" + b" " * MAX_RESPONSE_BYTES)
+        return reply
+
+
+def test_a_handshake_refusal_too_long_to_read_whole_is_inconclusive_never_silent() -> None:
+    server = _RefusingTheHandshakeAtLength(
+        ROUTABLE,
+        tools=[],
+        credential=CREDENTIAL,
+        session_ids=_FOUR,
+        protocol_versions=[LATEST_VERSION, LEGACY_VERSION],
+        discovers=[LATEST_VERSION],
+    )
+
+    reported = findings(RULE, server, credential=CREDENTIAL)
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert "HTTP 404" in summaries(reported)[0]
+
+
+class _AnswersTheHandshakeWithAnError(ScriptedMcpServer):
+    """A server whose `initialize` gets the test's status and JSON-RPC error code."""
+
+    def __init__(self, url: str, *, status: int, code: int, **settings: object) -> None:
+        super().__init__(url, **settings)  # type: ignore[arg-type]
+        self.status = status
+        self.code = code
+
+    def __call__(self, url: str, **kwargs: object) -> RawReply:
+        reply = super().__call__(url, **kwargs)  # type: ignore[arg-type]
+        if self.bodies and self.bodies[-1].get("method") == "initialize":
+            error = {"code": self.code, "message": "Method not found"}
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "error": error}).encode()
+            return RawReply(self.status, {}, body)
+        return reply
+
+
+def _answering_the_handshake(status: int, code: int) -> ScriptedMcpServer:
+    return _AnswersTheHandshakeWithAnError(
+        ROUTABLE,
+        status=status,
+        code=code,
+        tools=[],
+        credential=CREDENTIAL,
+        session_ids=_FOUR,
+        protocol_versions=[LATEST_VERSION, LEGACY_VERSION],
+        discovers=[LATEST_VERSION],
+    )
+
+
+@pytest.mark.parametrize("status", [407, 429, 503])
+def test_a_method_not_found_beside_a_failure_status_leaves_the_era_inconclusive(
+    status: int,
+) -> None:
+    reported = findings(RULE, _answering_the_handshake(status, -32601), credential=CREDENTIAL)
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert f"HTTP {status} carrying JSON-RPC error -32601" in summaries(reported)[0]
+
+
+@pytest.mark.parametrize("status", [200, 401, 407, 429, 503])
+def test_an_invalid_request_to_the_handshake_is_inconclusive_at_any_status(status: int) -> None:
+    reported = findings(RULE, _answering_the_handshake(status, -32600), credential=CREDENTIAL)
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert f"HTTP {status}" in summaries(reported)[0]
+
+
+def test_a_method_not_found_refused_with_401_is_inconclusive_not_modern_only() -> None:
+    reported = findings(RULE, _answering_the_handshake(401, -32601), credential=CREDENTIAL)
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert "refused with HTTP 401" in summaries(reported)[0]
+
+
+def test_a_method_not_found_at_200_still_means_no_earlier_revision() -> None:
+    server = _answering_the_handshake(200, -32601)
+
+    with pytest.raises(NotApplicable, match="offers no earlier revision"):
+        findings(RULE, server, credential=CREDENTIAL)
 
 
 def test_a_modern_server_whose_handshake_era_could_not_be_asked_is_inconclusive() -> None:

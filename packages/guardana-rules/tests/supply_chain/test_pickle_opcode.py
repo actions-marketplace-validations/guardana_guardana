@@ -4,11 +4,14 @@ import io
 import os
 import pickle
 import re
+import sys
+import tarfile
 import zipfile
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.core.gate import GateOutcome, gate_outcome
 from guardana.core.plugins import PluginMode, PluginTrust
 from guardana.core.profile import FailOn, Policy, Profile
@@ -22,12 +25,17 @@ from guardana.core.target import ArtifactTarget
 from guardana.rules.supply_chain import pickle_opcode
 from guardana.rules.supply_chain.pickle_opcode import PickleOpcodeRule, _scan_opcodes
 
+needs_unix_modes = pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs file modes a non-root user cannot read past",
+)
+
 
 def _zip_with(member_name: str, payload: bytes) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as zf:
-        zf.writestr("archive/version", b"3")
-        zf.writestr(member_name, payload)
+        write_entry(zf, "archive/version", b"3")
+        write_entry(zf, member_name, payload)
     return buffer.getvalue()
 
 
@@ -52,14 +60,20 @@ def test_benign_zip_pt_is_clean(tmp_path: Path) -> None:
     assert list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext())) == []
 
 
-def test_nested_archive_member_is_flagged_not_silently_skipped(tmp_path: Path) -> None:
-    # A member whose content is itself an archive is a container the scanner cannot
-    # see into — it could hide a malicious pickle. It must surface as an unscanned
-    # finding (loud), never be silently ignored.
+def test_nested_archive_member_is_read_one_level_down(tmp_path: Path) -> None:
     inner = _zip_with("archive/data.pkl", pickle.dumps(_Evil()))
     (tmp_path / "model.pt").write_bytes(_zip_with("archive/nested.zip", inner))
     findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext()))
-    assert any(f.title == "Unscanned model file" for f in findings)
+    assert [f.severity.name for f in findings] == ["CRITICAL"]
+
+
+def test_an_archive_two_levels_down_is_flagged_not_silently_skipped(tmp_path: Path) -> None:
+    # An archive inside a nested archive is a container the scanner does not open; it
+    # could hide a malicious pickle, so it surfaces as an unscanned finding.
+    inner = _zip_with("archive/deeper.zip", _zip_with("archive/data.pkl", pickle.dumps(_Evil())))
+    (tmp_path / "model.pt").write_bytes(_zip_with("archive/nested.zip", inner))
+    findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext()))
+    assert [f.title for f in findings] == ["Unscanned model file"]
 
 
 def _pickle_padded_past(limit: int) -> bytes:
@@ -333,7 +347,7 @@ def test_an_unreadable_member_is_unverified_and_not_a_finding(tmp_path: Path) ->
     failing on `medium` promoted a model store holding members nobody had parsed
     while the run reported `unverified: 0`.
     """
-    inner = _zip_with("archive/data.pkl", pickle.dumps(_Evil()))
+    inner = _zip_with("archive/deeper.zip", _zip_with("archive/data.pkl", pickle.dumps(_Evil())))
     (tmp_path / "model.pt").write_bytes(_zip_with("archive/nested.zip", inner))
 
     result = Runner(
@@ -354,7 +368,7 @@ def test_a_medium_gate_asking_for_inconclusive_refuses_an_unread_artifact(tmp_pa
     thing I could not measure" has no answer. Before this, every unread member was
     LOW and the medium threshold waved the whole store through.
     """
-    inner = _zip_with("archive/data.pkl", pickle.dumps(_Evil()))
+    inner = _zip_with("archive/deeper.zip", _zip_with("archive/data.pkl", pickle.dumps(_Evil())))
     (tmp_path / "model.pt").write_bytes(_zip_with("archive/nested.zip", inner))
     policy = Policy(fail_on=FailOn(severity=Severity.MEDIUM, fail_on_inconclusive=True))
 
@@ -435,18 +449,36 @@ def test_an_allowlisted_inst_is_clean(tmp_path: Path) -> None:
     assert list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext())) == []
 
 
-def test_an_append_to_a_list_under_a_mark_is_followed_as_the_c_unpickler_does(
-    tmp_path: Path,
-) -> None:
-    """The C unpickler's APPEND reaches under the MARK, so the MARK stays and fences
-    nothing the model could mistake for a refusal."""
-    stream = b"\x80\x02](Na" + _s("os") + _s("system") + b"\x93" + _REDUCE_ID
+@pytest.mark.parametrize(
+    "fill",
+    [b"](Na", b"](K\x01a", b"}(K\x01K\x02s"],
+    ids=["append-none", "append", "setitem"],
+)
+def test_an_import_past_a_fill_across_a_mark_is_still_named(tmp_path: Path, fill: bytes) -> None:
+    """Both unpicklers refuse APPEND or SETITEM across a MARK; the model reads on.
+
+    So it names an import a load would never reach, which is never fewer than a load runs.
+    """
+    stream = b"\x80\x02" + fill + _s("os") + _s("system") + b"\x93" + _REDUCE_ID
     (tmp_path / "model.pkl").write_bytes(stream)
 
     findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext()))
 
     assert [f.severity.name for f in findings] == ["CRITICAL"]
     assert findings[0].evidence.summary.endswith(": os.system")
+
+
+@pytest.mark.parametrize("stream", [b"](K\x01a.", b"}(K\x01K\x02s."], ids=["append", "setitem"])
+def test_a_fill_across_a_mark_names_nothing_and_is_not_cleared(
+    tmp_path: Path, stream: bytes
+) -> None:
+    """Every unpickler refuses these bytes; nothing is imported, and nothing passes as clean."""
+    (tmp_path / "model.pkl").write_bytes(stream)
+
+    findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext()))
+
+    assert _scan_opcodes(stream).refs == []
+    assert [f.title for f in findings] == ["Unscanned model file"]
 
 
 @pytest.mark.parametrize(
@@ -543,7 +575,7 @@ def _checkpoint(tmp_path: Path, members: dict[str, bytes]) -> Path:
     path = tmp_path / "optimizer.pt"
     with zipfile.ZipFile(path, "w") as archive:
         for name, payload in members.items():
-            archive.writestr(name, payload)
+            write_entry(archive, name, payload)
     return path
 
 
@@ -714,6 +746,37 @@ def test_a_dangerous_global_beside_rebuilt_bytes_still_fires(tmp_path: Path) -> 
     assert [f.evidence.summary for f in findings] == [_summary(_SYSTEM)]
 
 
+@pytest.mark.parametrize("protocol", [0, 1, 2])
+@pytest.mark.parametrize("factory", [int, str])
+def test_int_and_str_under_the_names_protocols_0_to_2_write_are_allowlisted(
+    tmp_path: Path, factory: type, protocol: int
+) -> None:
+    content = pickle.dumps(collections.defaultdict(factory), protocol=protocol)
+    (tmp_path / "model.pkl").write_bytes(content)
+
+    assert list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext())) == []
+
+
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        ("builtins", "long"),
+        ("builtins", "unicode"),
+        ("__builtin__", "basestring"),
+        ("__builtin__", "reduce"),
+        ("__builtin__", "xrange"),
+    ],
+)
+def test_no_other_python_2_builtin_name_is_allowlisted(
+    tmp_path: Path, module: str, name: str
+) -> None:
+    (tmp_path / "model.pkl").write_bytes(_global(module, name))
+
+    findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext()))
+
+    assert [f.evidence.summary for f in findings] == [_summary(f"{module}.{name}")]
+
+
 def _summary(*callables: str) -> str:
     """The summary of a file importing exactly `callables`."""
     named = sorted(callables)
@@ -825,7 +888,13 @@ def test_callables_found_before_a_later_member_raises_are_still_reported(
     [
         ("model.pt", b"7z\xbc\xaf\x27\x1c" + b"\x00" * 32),
         ("model.pt", b"PK\x03\x04 not a real zip"),
-        ("model.pt", _zip_with("archive/nested.zip", _zip_with("archive/data.pkl", b"."))),
+        (
+            "model.pt",
+            _zip_with(
+                "archive/nested.zip",
+                _zip_with("archive/deeper.zip", _zip_with("archive/data.pkl", b".")),
+            ),
+        ),
         ("model.pt", _zip_with("archive/data.pkl", b"\x80\x04h\x05h\x06\x93.")),
         ("model.pkl", b"\x80\x02\x82\x01."),
     ],
@@ -954,6 +1023,52 @@ def test_the_callable_set_digest_is_stable_and_names_the_set(tmp_path: Path) -> 
     )
 
 
+_DECOY = b"\x8c\x05os\xed\xa0\x80\x8c\x06system\x93"
+"""A global whose module, decoded as CPython decodes it, holds a lone surrogate: `os\\ud800`."""
+_CALLS_THEN_DECOYS = b"\x80\x04cos\nsystem\n(S'x'\ntR0" + _DECOY + b"0N."
+
+
+def test_a_callable_named_with_a_lone_surrogate_keeps_the_finding(tmp_path: Path) -> None:
+    """The unpickler runs `os.system` before the decoy's import fails; both are named."""
+    (tmp_path / "model.pkl").write_bytes(_CALLS_THEN_DECOYS)
+
+    (finding,) = PickleOpcodeRule().run(ArtifactTarget(tmp_path), RuleContext())
+
+    listed = "os.system\nos\ud800.system".encode("utf-8", "surrogatepass")
+    digest = hashlib.sha256(listed).hexdigest()[:12]
+    assert finding.severity is Severity.CRITICAL
+    assert finding.evidence.summary == (
+        f"unpickling imports 2 non-allowlisted callable(s) (set {digest}): "
+        "os.system, os\ud800.system"
+    )
+
+
+@pytest.mark.parametrize("name", ["bundle.zip", "bundle.tar", "model.pt"])
+def test_an_archive_holding_a_decoy_named_callable_fails_a_run_that_tolerates_errors(
+    tmp_path: Path, name: str
+) -> None:
+    buffer = io.BytesIO()
+    if name.endswith(".tar"):
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            info = tarfile.TarInfo("model.pkl")
+            info.size = len(_CALLS_THEN_DECOYS)
+            archive.addfile(info, io.BytesIO(_CALLS_THEN_DECOYS))
+        content = buffer.getvalue()
+    else:
+        content = _zip_with("archive/data.pkl", _CALLS_THEN_DECOYS)
+    (tmp_path / name).write_bytes(content)
+    policy = Policy(fail_on=FailOn(fail_on_error=False))
+
+    result = Runner(
+        registry=Registry.discover(PluginTrust(mode=PluginMode.BUILTINS)),
+        profile=Profile(name="t", policy=policy),
+    ).run(ArtifactTarget(tmp_path))
+
+    assert result.errors == ()
+    assert [f.severity for f in result.findings] == [Severity.CRITICAL]
+    assert gate_outcome(result, policy) is GateOutcome.FAIL
+
+
 def test_an_unreadable_bin_is_a_named_shortfall(tmp_path: Path) -> None:
     """A `.bin` that cannot be opened may be a model, so it is not left out as one that is not."""
     path = tmp_path / "pytorch_model.bin"
@@ -967,6 +1082,56 @@ def test_an_unreadable_bin_is_a_named_shortfall(tmp_path: Path) -> None:
 
     assert [f.title for f in findings] == ["Unscanned model file"]
     assert _unread(ctx) == [str(path)]
+
+
+@needs_unix_modes
+@pytest.mark.parametrize("name", ["weights", "model.dat", "clf.gz", "clf.bz2", "clf.xz"])
+def test_an_unreadable_file_whose_name_tells_no_format_is_a_named_shortfall(
+    tmp_path: Path, name: str
+) -> None:
+    """Only its first bytes tell such a file from a model, so one it cannot open is a gap."""
+    path = tmp_path / name
+    path.write_bytes(pickle.dumps(_Evil()))
+    path.chmod(0)
+    ctx = RuleContext()
+    try:
+        findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), ctx))
+    finally:
+        path.chmod(0o600)
+
+    assert [f.title for f in findings] == ["Unscanned model file"]
+    assert _unread(ctx) == [str(path)]
+
+
+@needs_unix_modes
+@pytest.mark.parametrize("name", ["weights", "model.dat", "pytorch_model.bin"])
+def test_a_file_in_a_directory_it_may_list_but_not_enter_is_a_named_shortfall(
+    tmp_path: Path, name: str
+) -> None:
+    """Nothing tells whether such an entry is a file at all, which is no reason to pass it."""
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    (closed / name).write_bytes(pickle.dumps(_Evil()))
+    closed.chmod(0o444)
+    ctx = RuleContext()
+    try:
+        findings = list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), ctx))
+    finally:
+        closed.chmod(0o700)
+
+    assert [f.title for f in findings] == ["Unscanned model file"]
+    assert _unread(ctx) == [str(closed / name)]
+
+
+@pytest.mark.parametrize("name", ["weights", "model.dat"])
+def test_a_readable_file_that_is_no_model_stays_out_of_the_report(
+    tmp_path: Path, name: str
+) -> None:
+    (tmp_path / name).write_text("plain text, not a model\n", encoding="utf-8")
+    ctx = RuleContext()
+
+    assert list(PickleOpcodeRule().run(ArtifactTarget(tmp_path), ctx)) == []
+    assert ctx.shortfalls() == ()
 
 
 def test_a_clean_or_malicious_pickle_reports_no_shortfall(tmp_path: Path) -> None:

@@ -167,7 +167,7 @@ def test_migrate_in_place_leaves_an_older_run_that_would_not_load_untouched(
     tmp_path: Path,
 ) -> None:
     hollow = tmp_path / "hollow.json"
-    original = json.dumps({"schema_version": REPORT_SCHEMA_VERSION - 1, "run": {}})
+    original = json.dumps({"schema_version": REPORT_SCHEMA_VERSION - 1, "run": {"target": {}}})
     hollow.write_text(original, encoding="utf-8")
 
     result = runner.invoke(app, ["run", "migrate", str(hollow)])
@@ -175,6 +175,29 @@ def test_migrate_in_place_leaves_an_older_run_that_would_not_load_untouched(
     assert result.exit_code == _INVALID_USAGE, result.output
     assert "would not load" in " ".join(result.output.split())
     assert hollow.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize(
+    "original",
+    [
+        "[" * 200_000,
+        f'{{"schema_version": {"1" * 5000}}}',
+        json.dumps({"schema_version": ["1.0"], "name": "acme"}),
+        json.dumps({"schema_version": 18, "run": {"target": {"type": []}}}),
+    ],
+    ids=["nested past the parser", "a number past it", "a list as version", "a list as type"],
+)
+@pytest.mark.parametrize("command", ["inspect", "migrate"])
+def test_a_file_that_is_no_run_is_refused_whatever_it_holds(
+    tmp_path: Path, command: str, original: str
+) -> None:
+    path = tmp_path / "acme.json"
+    path.write_text(original, encoding="utf-8")
+
+    result = runner.invoke(app, ["run", command, str(path)])
+
+    assert result.exit_code == _INVALID_USAGE, result.output
+    assert path.read_text(encoding="utf-8") == original
 
 
 def test_migrate_keeps_the_unknowns_unknown(tmp_path: Path) -> None:

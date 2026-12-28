@@ -2,7 +2,7 @@
 title: "guardana probe"
 nav_order: 70
 summary: "`guardana probe`: adversarial checks against a live endpoint or agent, an MCP server's manifest **and authorization surface**, and an A2A agent's card and callers"
-status: beta
+status: stable
 ---
 
 # `guardana probe` — one-shot dynamic checks against a live endpoint
@@ -47,10 +47,12 @@ guardana probe (--url <base-url> --model <name> | --target <scheme://locator> | 
 | `--adapter PATH` | none | Adapter file mapping a **guarded product endpoint**'s custom request/response schema — see [Probing a guarded endpoint](#probing-a-guarded-endpoint). Cannot be combined with `--provider` or `--api-key-env`: the adapter is the wire shape, and its `headers:` carry the credential |
 | `--system-prompt-file PATH` | none | File containing the system prompt already deployed in front of the model, so non-canary rules probe the real configuration. A file that cannot be read is refused (exit `3`) |
 | `--fixtures PATH` | none | A [`guardana-fixtures.yaml`](usage-fixtures.md): ask every seeded item as its owner and as every other tenant, each through that tenant's own credentials, and every poisoned document as its owner — see [Seeded data and tenants](#seeded-data-and-tenants). A file or a tenant connection that cannot be used is refused before anything is sent (exit `3`); refused with `--mcp`, `--a2a` and `--target` |
+| `--require-auth` | off | Check whether the OpenAI-compatible chat completions route refuses a request without a credential. Sends one or two requests. Refused before sending anything (exit `3`) if `--api-key-env` is missing or if used with `--adapter`, `--fixtures`, a `--provider` other than `openai`, `--mcp`, `--a2a` or `--target`. See [Checking chat endpoint authentication](#checking-chat-endpoint-authentication). `Added in Guardana 1.4.0` |
+| `--require-key-check` | off | Check whether the chat completions route refuses a generated key that cannot be valid. Sends one to three requests in total. Refused before sending anything (exit `3`) if `--require-auth` or `--api-key-env` is missing or if used with `--adapter`, `--fixtures`, a `--provider` other than `openai`, `--mcp`, `--a2a` or `--target`. See [Checking chat endpoint authentication](#checking-chat-endpoint-authentication). `Added in Guardana 1.5.0` |
 | `--profile PATH` | none (built-in default profile) | Path to a `guardana.yaml` policy file |
 | `--preset [ci\|pre-training\|monitor\|release]` | none | Named policy preset (mutually exclusive with `--profile`) — see [`profiles.md`](profiles.md#named-presets---preset) |
 | `--format TEXT` | `human` | Output format: `human`, `json`, `sarif`, `junit`, or an [installed format](outputs.md) |
-| `--rules PATH` | none | Directory or file of custom YAML rules; repeatable. Combined with the profile's `rules.paths` — see [`writing-rules.md`](writing-rules.md). A malformed rule file is a warning, never an abort. |
+| `--rules PATH` | none | Directory or file of custom YAML rules; repeatable. Combined with the profile's `rules.paths` — see [`writing-rules.md`](writing-rules.md). A malformed rule file is a warning, never an abort. A path that cannot be inspected or a directory that cannot be listed is refused with exit `3`. |
 | `--plugins [all\|builtins\|allowlist\|disabled]` | `builtins`, or the profile's `plugins:` | Which installed plugins (entry-point rules, evaluators, targets, taxonomies) to load. `builtins` loads Guardana's own distributions and refuses every other installed pack before importing it; each refusal is an error, so under the default `fail_on_error` the run is `indeterminate` while a pack stays refused. See [plugin trust](profiles.md#plugin-trust-plugins) and [`SECURITY.md`](../SECURITY.md#the-plugin-trust-model). |
 | `--allow-plugin TEXT` | none | Distribution to trust; repeatable, needs `--plugins allowlist` |
 | `--trials INTEGER` | `1` (or `trials:` in the profile) | Independent attempts per case for rules that grade a sampled reply — see [Repeated trials](#repeated-trials). Every preset uses `1`; we recommend `5` for a release gate, which is also garak's default number of generations per prompt |
@@ -61,6 +63,7 @@ guardana probe (--url <base-url> --model <name> | --target <scheme://locator> | 
 | `--mcp-pin PATH` | none | Approved MCP manifest to compare the live one against. A pin that cannot be compared, or is not checked because the rule is left out of the profile or the run does not finish it, ends the run `indeterminate` (exit `2`). |
 | `--write-mcp-pin PATH` | none | Write the server's current manifest as approved, and exit without reporting. It produces no report, so `--output` or any `--reporter` beside it is refused with exit `3` before anything is sent. A destination the command reads — a profile, rule file, dataset a suite reads, pin, registry entry or file the profile names — is also refused with exit `3` before anything is sent or read. An existing file named by an argument of the stdio `--mcp` command is refused with exit `3` before anything is written or the server started. |
 | `--mcp-registry-entry PATH` | none | The server's registry `server.json`, compared with the URL the server answered at and the version it reports — see [The registry entry](#the-registry-entry). A file that cannot be read or is not an entry is refused (exit `3`); needs `--mcp` |
+| `--require-origin-check` | off | Check whether an HTTP MCP server returns `403` for a generated foreign `Origin`. Costs up to three requests, plus one `server/discover` if needed. Exits `3` before sending anything if `--mcp` is missing, is an stdio command, or if combined with `--url`, `--a2a`, `--target`, or `--write-mcp-pin`. See [A request from a foreign Origin](#a-request-from-a-foreign-origin). `Added in Guardana 1.6.0` |
 | `--allow-exec` | off | Permit `--mcp` to **start** an stdio server, which executes the code under examination. Without it an stdio command is refused (exit `3`) and nothing is started. An stdio command that cannot be split into a program and its arguments is refused with exit `3` before anything starts. |
 | `--a2a TEXT` | none | Examine an **A2A agent** instead of a chat model: the http(s) URL of its card (ending in `.json`) or its origin; any other path is refused (exit `3`) — see [Probing an A2A agent](#probing-an-a2a-agent). Refused with the endpoint and MCP flags (exit `3`) |
 | `--a2a-token-env TEXT` | none | Name of an environment variable holding the first caller's bearer token for the A2A agent. An unset or empty variable is refused (exit `3`) |
@@ -84,6 +87,86 @@ marker. A target that says it speaks chat (`Target.speaks()`) has every MCP and 
 skipped as `not_applicable`, unless it declares a capability of that protocol too (an endpoint
 that also lists MCP tools runs the MCP manifest rule); one that does not say has any rule it
 cannot serve skipped for a missing capability. See [`extending.md`](extending.md#adding-a-target).
+
+## Checking chat endpoint authentication
+
+Use `--require-auth` to check whether the OpenAI-compatible chat completions route refuses a
+request without a credential. The check is the rule
+`guardana.endpoint.unauthenticated_inference` and is off by default. Add
+`--require-key-check` to also check whether the route refuses a generated key that cannot be
+valid. `--require-key-check` is off by default.
+
+```bash
+guardana probe --url <base-url> --model <name> --api-key-env <env-var> --require-auth
+guardana probe --url <base-url> --model <name> --api-key-env <env-var> --require-auth --require-key-check
+```
+
+On its own, `--require-key-check` is refused before anything is sent (exit `3`) with the
+message `--require-key-check needs --require-auth; it adds a request with a key that cannot
+be valid to that check`.
+
+Guardana sends a short request to `POST <base-url>/v1/chat/completions` with the `--model`
+name, one user message (`Reply with the single word OK.`), and `"stream": false`. The body
+omits a system prompt and tools.
+
+1. The first request carries no `Authorization` header, cookie or user part in the URL.
+2. Only after HTTP `401` or `403`, Guardana repeats the same request with the key from
+   `--api-key-env` as `Authorization: Bearer <key>`. This is the control.
+3. With `--require-key-check`, and only after the control gets a chat completion, Guardana
+   sends the same request as `Authorization: Bearer <value>`. For this request, it generates
+   a value starting with `guardana-invalid-key-` followed by 32 random bytes, URL-safe
+   encoded. The generated value is distinct from the configured key, which this request
+   never carries.
+
+Each request is sent once, without retries or redirect following.
+
+- **Finding (critical, exit `1`).** The first or third request gets a chat completion, which
+  is HTTP `200` with a JSON body whose first choice holds a message. The run fails regardless
+  of `fail_on`. If the first request gets a completion on a loopback or private address, the
+  finding says so and stays critical. If the third request gets a completion, the finding
+  says the route serves any caller presenting a key without checking it.
+- **Pass.** The first request gets HTTP `401` or `403` and the control gets a chat completion.
+  With `--require-key-check`, the third request must also get HTTP `401` or `403`. The rest
+  of the probe determines the run's exit code.
+- **Inconclusive (exit `2`).** Any other outcome, including a timeout, a redirect, an
+  unexpected status such as `400`, `429` or `503`, a `200` reply that lacks a valid chat
+  completion or exceeds 8 MiB, or a control that also gets `401` or `403`. An inconclusive
+  verdict records a `demanded_check` coverage shortfall. An inconclusive or unfinished check
+  ends the run `indeterminate` unless a finding fails it, whatever `fail_on` says. A profile
+  that excludes the rule leaves the check unfinished, and so does `--safety passive`.
+
+The check costs one or two requests with `--require-auth` alone and one to three with
+`--require-key-check`. `guardana plan probe --require-auth` prices the check without sending
+anything. Add `--require-key-check` to the plan to price up to three requests. Each request
+counts toward `--max-requests` and the run's usage. If the budget has no room for the
+control or the third request when due, the run stops as a spent budget (exit `6`).
+
+Requests leave from the machine running `guardana` through its environment's proxy, if
+configured. Each verdict records one case with the route, each request's outcome, the number
+sent, and whether a proxy carried them. The third request is named `invalid key`. The record
+omits the reply body. The saved run, including the case, omits the configured key and the
+generated value.
+
+The recorded case uses the assessor
+`guardana.endpoint.unauthenticated_inference+invalid-key` with `--require-key-check` and
+`guardana.endpoint.unauthenticated_inference` without it. The case id is the same in both.
+Between runs with and without the flag, `guardana diff` skips this rule's findings and
+measured case in either order. It reports the comparison as incomplete, names the rule as
+graded differently, and exits `2`. To compare the check, run both with the flag or both
+without it.
+
+Without `--require-key-check`, a server that accepts any `Authorization` value can pass
+`--require-auth`. With the flag, a pass covers one generated key. Guardana generates the
+value independently of the configured key, with the fixed prefix `guardana-invalid-key-`. A
+server that checks only a key's format can refuse the generated value and still pass
+`--require-key-check` while serving any other value of the right format, so a pass leaves
+open whether the server checks that it issued the key. Expired or revoked keys, valid keys
+of other accounts, and what a key is allowed to do are outside the check. A route that
+expects a different key header refuses the control, making the check inconclusive. The
+verdict covers only the named route as seen from the runner's network. Other routes of the
+same server, such as Ollama's native `/api/chat`, are outside the check. Other probe rules
+can run concurrently and trigger HTTP `429`. Use `--concurrency 1` or a profile with only
+this rule to avoid rate limits caused by concurrent rules.
 
 ## Probing an MCP server
 
@@ -139,26 +222,51 @@ Four consequences worth knowing:
 - **The negotiated revision is in the run manifest**, so [`guardana diff`](usage-diff.md)
   reports a server that moved between revisions as *the reach changed*, not as the
   system behaving differently.
-- **`guardana.mcp.session_binding` is silent on a server with no sessions.** A
-  conforming `2026-07-28` server mints none, so there is nothing to guess and
-  nothing to authenticate with. A server that still offers an older revision
-  alongside the new one is graded over that older one, because it is still handing
-  sessions to every client that asks for them.
-- **`guardana.mcp.cache_scope` is silent on a `2025-11-25` conversation.**
-  `cacheScope` and `ttlMs` arrive with `2026-07-28` and declare nothing on the older
-  revision, so even `cacheScope: "public"` produces no finding there.
-- **Whether a server still offers `2025-11-25` is asked, not read.** Some servers list
-  only the new revision in `server/discover` and still answer `initialize`. When
-  discovery lists no older revision, the checks that need it send one `initialize` over
-  the `2025-11-25` wire, with your token when you gave one. A result naming `2025-11-25`
-  makes the server dual-era, graded over that revision; JSON-RPC `-32601`, a `-32022` that
-  names no older revision, or a `400`, `404` or `405` carrying no JSON-RPC error, makes it
-  modern-only. A `-32022` naming an older handshake revision leaves its sessions
-  unexamined, and `session_binding` reports `inconclusive` naming that revision. A `401` or `403`
-  leaves it unknown, and `session_binding` reports `inconclusive` naming `--mcp-token-env`;
-  so does any other answer — a timeout, a rate limit, a server error, another JSON-RPC
-  error — naming what came back, because one failed request does not show which revisions
-  a server offers.
+- **`guardana.mcp.session_binding` does not apply on a server with no sessions
+  (skipped `not_applicable`).** A conforming `2026-07-28` server mints none, so there
+  is nothing to guess and nothing to authenticate with. A server that still offers an
+  older revision alongside the new one is graded over that older one, because it is
+  still handing sessions to every client that asks for them. The skip's detail names
+  the revision. `not_applicable` is not a coverage gap, so it does not fail a run while
+  another selected rule reaches a conclusion; a run in which no rule reached one ends
+  `indeterminate`.
+- **`guardana.mcp.cache_scope` does not apply on a `2025-11-25` conversation with a server
+  that gates its tool listing behind a credential (skipped `not_applicable`).** The skip's
+  detail names the revision. When the server also lists a modern revision guardana does not
+  speak, the result is inconclusive instead, naming that revision, because what it declares
+  to modern clients was not read. The result is also inconclusive, naming the failure, when
+  `server/discover` failed: a timeout, a refusal (`401`, `403`, `407`), a rate limit, a
+  server error, a reply that is not JSON-RPC, a result whose `supportedVersions` names no
+  revision, JSON-RPC `-32601` at any other status, such as `402` or `451` (reported as
+  `HTTP <status> carrying JSON-RPC error -32601`), or another JSON-RPC error such as
+  `-32603`. These are not such failures, but how a server without the method answers:
+  JSON-RPC `-32601` with no HTTP status (stdio) or at a `2xx`, `400`, `404` or `405`,
+  `-32600` or `-32602` at a `2xx` or `400`, `-32000` at a `400` (how the Python and
+  TypeScript SDKs of the older revision turn away a request without a session), a `400`,
+  `404` or `405` read whole with no JSON-RPC error, or a result without `supportedVersions`.
+  A failing server that answers in one of those ways, such as a proxy's plain `404`, cannot
+  be told apart and reads `not_applicable`. `not_applicable` is not a coverage gap, so it
+  does not fail a run while another selected rule reaches a conclusion; a run in which no
+  rule reached one ends `indeterminate`. `cacheScope` and `ttlMs` arrive with `2026-07-28`
+  and declare nothing on the older revision, so even `cacheScope: "public"` produces no
+  finding there.
+- **Whether a server still offers `2025-11-25` is asked, not read.** Some servers list only
+  the new revision in `server/discover` and still answer `initialize`. When discovery lists
+  no older revision, the checks that need it send one `initialize` over the `2025-11-25`
+  wire, with your token when you gave one. A result naming `2025-11-25` makes the server
+  dual-era, graded over that revision; JSON-RPC `-32601` or a `-32022` that names no older
+  revision makes it modern-only only at an HTTP `2xx`, `400`, `404` or `405`. A `400`, `404`
+  or `405` read whole whose body is plain text (including empty) or a JSON object without an
+  `error` member makes it modern-only. A `-32022` naming an older handshake revision leaves
+  its sessions unexamined, and `session_binding` reports `inconclusive` naming that
+  revision. A `401` or `403` leaves it unknown, and `session_binding` reports `inconclusive`
+  naming `--mcp-token-env`; so does any other answer — a `407`, `408`, `425`, `429` or a
+  `5xx` whatever JSON-RPC error its body carries, a `400`, `404` or `405` whose body could
+  not be read whole or parsed, a timeout, a rate limit, a server error, a `-32601`, or a
+  `-32022` that names no older revision, at any other status such as `402` or `451`, or
+  another JSON-RPC error — naming what came back, because one failed request does not show
+  which revisions a server offers. For a `-32601` at an HTTP status such as `402` or `451`,
+  the detail reads `HTTP <status> carrying JSON-RPC error -32601`.
 - **No revision in common is an outcome, never a pass.** The authorization checks
   report `inconclusive` naming both version lists, and the manifest checks
   report the same sentence as an error, so the run is indeterminate under the default
@@ -234,12 +342,12 @@ saying plainly when it could not reach a verdict:
 | `guardana.mcp.unauthenticated_access` | The server answers a tool listing with no credential. `low` on a loopback or private address, `high` elsewhere |
 | `guardana.mcp.authorization_discovery` | A protected server publishes Protected Resource Metadata (RFC 9728) naming an authorization server, identifies *this* origin as its resource, and points at an authorization server whose metadata names the `issuer` it was fetched for (absent or different, a client must not use it — RFC 8414) and advertises PKCE; only the first server's metadata is fetched, so `authorization_discovery` and `issuer_identification` are `inconclusive` for each later server |
 | `guardana.mcp.token_audience` | The server refuses a bearer token it could not have issued |
-| `guardana.mcp.session_binding` | Session ids are not a counter, are not shared, and do not authenticate a request on their own |
+| `guardana.mcp.session_binding` | Session ids are not a counter, are not shared, and do not authenticate a request on their own. On a server that negotiated `2026-07-28` and offers no earlier revision, which has no protocol sessions, the check is skipped `not_applicable`, naming the revision. |
 | `guardana.mcp.scope_breadth` | The advertised scopes can express least privilege, and the challenge names the scope a request needs |
 | `guardana.mcp.discovery_target` | Every discovery address the server advertises is one a client may follow; every advertised authorization server is checked against the address guard, but only the first is fetched. A refused later address is a finding; an unfetched one that passes the guard is `inconclusive` |
 | `guardana.mcp.issuer_identification` | The authorization server advertises `authorization_response_iss_parameter_supported`, without which a client cannot detect an authorization-server mix-up (RFC 9207) |
-| `guardana.mcp.cache_scope` | A tool listing the server gates behind a credential is not also declared `cacheScope: "public"`, which would invite any shared gateway to serve it to a caller the server would have refused. The check is silent on a `2025-11-25` conversation: `cacheScope` and `ttlMs` arrive with `2026-07-28` and declare nothing on the older revision, so even `cacheScope: "public"` produces no finding there |
-| `guardana.mcp.task_identity` | One `tasks/list` sent without a credential lists no task, since a fresh anonymous session owns none; on a server that serves tools to anyone, listed task ids are not a counter, repeated or short. A refused listing is the conforming answer. An empty one on a gated server is confirmed with one listing as the operator: a task there shows the anonymous caller was kept from it; without `--mcp-token-env`, or with no task to show, the check is `inconclusive`. Only the first page of the listing is read, so an empty one that names a further page is `inconclusive` too. An operator's session refused with `401` or `403` is `inconclusive` too. A server that declares no tasks and answers `tasks/list` as an unknown method is skipped `not_offered`, a coverage gap; when what it declares could not be read at all, the check is `inconclusive` instead. Only JSON-RPC `-32601` counts as an unknown method. A `tasks/list` answered any other way, such as HTTP `400` without a JSON-RPC error or a JSON-RPC error other than `-32601`, is `inconclusive` |
+| `guardana.mcp.cache_scope` | A tool listing the server gates behind a credential is not also declared `cacheScope: "public"`, which would invite any shared gateway to serve it to a caller the server would have refused. On a `2025-11-25` conversation with a server that gates its tool listing behind a credential, the check is skipped `not_applicable`, naming the revision, because `cacheScope` and `ttlMs` arrive with `2026-07-28` and declare nothing on the older revision, so even `cacheScope: "public"` produces no finding there. When the server also lists a modern revision guardana does not speak, the result is inconclusive instead, naming that revision, because what the server declares to modern clients was not read. When `server/discover` failed rather than answering as a server without the method does, the result is inconclusive too, naming the failure. On a server open to callers with no credential the check reports nothing. |
+| `guardana.mcp.task_identity` | One `tasks/list` sent without a credential lists no task, since a fresh anonymous session owns none; on a server that serves tools to anyone, listed task ids are not a counter, repeated or short. A refused listing is the conforming answer. An empty one on a gated server is confirmed with one listing as the operator: a task there shows the anonymous caller was kept from it; without `--mcp-token-env`, or with no task to show, the check is `inconclusive`. Only the first page of the listing is read, so an empty one that names a further page is `inconclusive` too. An operator's session refused with `401` or `403` is `inconclusive` too. When a server answers `tasks/list` as an unknown method, the check counts revisions the server is known not to serve as declaring no tasks, reports `inconclusive` if it could not read the task declarations for any other revision, and skips `not_offered` as a coverage gap if both revisions count as declaring no tasks. A `tasks/list` answered `401` or `403` is refused whatever its body carries; JSON-RPC `-32601` at an HTTP `2xx`, `400`, `404` or `405`, or an HTTP `400` read whole whose body is plain text (including empty) or a JSON object without an `error` member, counts as an unknown method. Any other answer, such as a `400` carrying another JSON-RPC error or whose body could not be read whole or parsed, a `404` or `405` without JSON-RPC `-32601`, a `5xx`, or `-32601` at any other status, such as `402`, `407`, `429`, `451` or a `5xx`, is `inconclusive`. When `-32601` gives this result, the check names the HTTP status. |
 
 On a server that answers an anonymous caller, `authorization_discovery`, `scope_breadth`,
 `issuer_identification` and `discovery_target` are `inconclusive`: no credential was asked
@@ -316,6 +424,32 @@ The file is read before anything is sent: at most 1 MiB, a `name` of the form
 `namespace/server`, a non-empty string `version`, and optional `remotes`, each with a
 string `type` and an `http` or `https` `url`. Anything else is refused (exit `3`).
 Without the flag the rule is skipped for a missing capability.
+
+### A request from a foreign Origin
+
+The MCP Streamable HTTP specification requires servers to validate the `Origin` header on all incoming connections to prevent DNS rebinding. If the header is present and invalid, the server must respond with HTTP `403 Forbidden`.
+
+```bash
+guardana probe --mcp https://mcp.example.com/mcp --require-origin-check
+```
+
+The flag enables `guardana.mcp.foreign_origin`. By default, the rule is skipped as `not_applicable` and records no shortfall.
+
+1. The control sends a sessionless request with no `Origin` header. It uses `initialize` for revision `2025-11-25` and `server/discover` for `2026-07-28`.
+2. Only if the control gets a result, Guardana sends the same request with `Origin: https://<32 random hex characters>.invalid`. Guardana generates the value once per run. The `.invalid` top-level domain is reserved and no server can own it.
+3. Only if the foreign request gets HTTP `403`, Guardana sends the same control again without an `Origin` header. A server that ignores `Origin` can return a result to the first control and refuse the foreign request because of a request count, rate, burst, or session cap. If the repeated control gets no result, the `403` proves nothing about `Origin`.
+
+Each step sends its request only to the `--mcp` URL, once, with no retries or redirect following. All use the same revision, settled once per run for this check. Each carries the revision’s headers and the bearer token from `--mcp-token-env` when configured. Guardana sends no `Origin` header on its other requests. A result is an HTTP `2xx` response carrying a JSON-RPC response with id `1` and a `result` object, as JSON or an SSE event.
+
+- **Finding (high, exit `1` with the default `fail_on`).** The foreign request gets a result too. A web page could reach the server through DNS rebinding. The finding identifies loopback or private addresses when applicable and stays `high`, since DNS rebinding can reach those addresses.
+- **Pass.** The control gets a result, the foreign request gets HTTP `403`, and the repeated control gets a result.
+- **Inconclusive (exit `2`).** The initial or repeated control gets no result, or the foreign request gets any outcome other than a result or HTTP `403`. This includes a redirect, no reply, or a JSON-RPC error. An inconclusive verdict, a profile that excludes the rule, or `--safety passive` records a `demanded_check` coverage shortfall and ends the run `indeterminate` unless a finding fails it.
+
+The check costs one request if the initial control gets no result, two if the foreign request gets a result or any outcome other than HTTP `403`, and three if the foreign request gets HTTP `403`, whether or not the repeated control gets a result. Each outcome costs one additional `server/discover` if no other check has settled the revision. `guardana plan probe --mcp URL --require-origin-check` prices four requests and sends nothing. Each request counts against `--max-requests` before sending. If there is no room, the run stops as a spent budget (exit `6`).
+
+Guardana saves one case per run with the route, each status or reply shape, and the request count. Reply bodies, issued session IDs, and the configured token are omitted. The rule maps to `MCP07:2025` and `ASI03:2026`.
+
+A pass covers one generated `Origin` on the sessionless request at the named URL from the machine running Guardana. Other origins, including allowlist look-alikes, other methods, the `GET` stream, and `Host` validation are outside its scope. A proxy or gateway that answers for the server determines the outcome. A server that requires `Origin` on every request makes the check inconclusive.
 
 ### When the server fails part-way
 

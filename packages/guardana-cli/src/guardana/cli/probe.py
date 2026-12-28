@@ -1,3 +1,4 @@
+import stat
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import replace
@@ -14,11 +15,15 @@ from guardana.cli._connection import (
     FixturesOption,
     ModelOption,
     ProviderOption,
+    RequireAuthOption,
+    RequireKeyCheckOption,
     SystemPromptFileOption,
     UrlOption,
     endpoint_for,
     read_fixtures,
     read_system_prompt,
+    refuse_a_key_check_without_the_access_check,
+    refuse_an_access_check_it_cannot_make,
     resolve_flags,
     resolve_tenants,
     seeded_endpoint,
@@ -35,8 +40,10 @@ from guardana.cli._exit import refuse_invalid_profile, refuse_unenforceable_budg
 from guardana.cli._formats import FORMAT_HELP, OutputFormat
 from guardana.cli._mcp_run import (
     McpConnection,
+    RequireOriginCheckOption,
     credential_from,
     files_named_by,
+    refuse_an_origin_check_without_an_http_server,
     refuse_an_unsplittable_command,
     registry_entry_from,
     require_chat_endpoint,
@@ -52,6 +59,13 @@ from guardana.cli._outputs import (
     select_outputs,
     warn_without_a_reporter,
 )
+from guardana.cli._paths import (
+    inspect_or_exit,
+    is_directory,
+    is_file,
+    is_link,
+    refuse_an_uninspectable_destination,
+)
 from guardana.cli._plugins import (
     AllowPluginOption,
     PluginsOption,
@@ -64,7 +78,12 @@ from guardana.cli._reporting import installed_reporter_or_check, submit_safely
 from guardana.cli._rules_loading import load_custom_rules
 from guardana.cli._run_meta import calibrations_or_exit, detect_deployment, detect_source
 from guardana.cli._safety_flags import parse_impact
-from guardana.cli._sidecar import digest_of, refuse_writing_over_named_inputs, same_file
+from guardana.cli._sidecar import (
+    digest_of,
+    refuse_writing_over_named_inputs,
+    same_file,
+)
+from guardana.cli._stderr import say
 from guardana.cli._target_locator import resolve_target
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.budget import BudgetExhausted
@@ -111,6 +130,8 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
     adapter: AdapterOption = None,
     system_prompt_file: SystemPromptFileOption = None,
     fixtures: FixturesOption = None,
+    require_auth: RequireAuthOption = False,
+    require_key_check: RequireKeyCheckOption = False,
     profile: Annotated[Path | None, typer.Option(help="guardana.yaml path")] = None,
     preset: Annotated[str | None, typer.Option(help=PRESET_HELP)] = None,
     format: Annotated[str, typer.Option(help=FORMAT_HELP)] = "human",
@@ -178,6 +199,7 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
             help="The server's registry server.json, to compare its URL and version against.",
         ),
     ] = None,
+    require_origin_check: RequireOriginCheckOption = False,
     a2a: Annotated[
         str | None,
         typer.Option("--a2a", help="A2A agent to examine instead of a model: an http(s) URL"),
@@ -272,6 +294,8 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
         "--provider": provider,
         "--adapter": adapter,
         "--system-prompt-file": system_prompt_file,
+        "--require-auth": True if require_auth else None,
+        "--require-key-check": True if require_key_check else None,
     }
     mcp_flags: dict[str, object] = {
         "--mcp-token-env": mcp_token_env,
@@ -279,6 +303,7 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
         "--mcp-registry-entry": mcp_registry_entry,
         "--write-mcp-pin": write_mcp_pin,
         "--allow-exec": True if allow_exec else None,
+        "--require-origin-check": True if require_origin_check else None,
     }
     a2a_flags: dict[str, object] = {
         "--a2a-token-env": a2a_token_env,
@@ -286,6 +311,20 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
     }
     _refuse_flags_of_another_target(
         target, a2a, mcp, chat=chat_flags, mcp_flags=mcp_flags, a2a_flags=a2a_flags
+    )
+    refuse_a_key_check_without_the_access_check(
+        require_auth=require_auth, require_key_check=require_key_check
+    )
+    if require_auth and mcp is None:
+        refuse_an_access_check_it_cannot_make(
+            provider=provider,
+            adapter=adapter,
+            fixtures=fixtures,
+            api_key_env=api_key_env,
+            reads_key=True,
+        )
+    refuse_an_origin_check_without_an_http_server(
+        mcp, asked=require_origin_check, pin_written=write_mcp_pin is not None
     )
     refuse_an_unsplittable_command(mcp)
     installed_reporter = installed_reporter_or_check(reporter)
@@ -306,6 +345,7 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
     ]
     refuse_writing_over_named_inputs(output, named_inputs)
     _refuse_a_pin_over_an_input(write_mcp_pin, named_inputs)
+    _refuse_uninspectable_paths(output, write_mcp_pin, mcp_pin)
     seeded = _fixtures(fixtures, elsewhere=target is not None or mcp is not None or a2a is not None)
     if seeded is not None:
         refuse_writing_over_named_inputs(
@@ -458,6 +498,7 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
                             pin=mcp_pin,
                             credential=credential_from(mcp_token_env),
                             registry_entry=registry_entry_from(mcp_registry_entry),
+                            origin_check=require_origin_check,
                         ),
                         write_mcp_pin,
                         concurrency=concurrency,
@@ -493,7 +534,11 @@ def probe(  # noqa: C901, PLR0913, PLR0915, PLR0917 — Typer surface, target mo
         # Every pass of the probe — one per planted canary — and every tenant endpoint bills
         # this one meter, so the profile's budgets bound the probe rather than each part of it.
         selected_endpoint = endpoint_for(
-            connection, system_prompt=prompt, meter=UsageMeter(prof.budgets)
+            connection,
+            system_prompt=prompt,
+            meter=UsageMeter(prof.budgets),
+            require_auth=require_auth,
+            require_key_check=require_key_check,
         )
         subject, tenant_secrets = _seeded(
             selected_endpoint,
@@ -543,13 +588,22 @@ def _refuse_a_pin_over_an_input(pin: Path | None, named: Iterable[tuple[str, Pat
     if pin is None:
         return
     for name, given in named:
-        if given is not None and not given.is_dir() and same_file(pin, given):
-            typer.echo(
+        if given is not None and not is_directory(given) and same_file(pin, given):
+            say(
                 f"error: --write-mcp-pin {pin} is {given}, which {name} names, and the pin "
-                f"would replace it — choose another --write-mcp-pin",
-                err=True,
+                f"would replace it — choose another --write-mcp-pin"
             )
             raise typer.Exit(code=ExitCode.INVALID_USAGE)
+
+
+def _refuse_uninspectable_paths(
+    output: Path | None, write_mcp_pin: Path | None, mcp_pin: Path | None
+) -> None:
+    """Exit `3` for a path the probe uses only once it has contacted the target."""
+    refuse_an_uninspectable_destination(output, "the report")
+    refuse_an_uninspectable_destination(write_mcp_pin, "the pin")
+    if mcp_pin is not None:
+        inspect_or_exit(mcp_pin, "the server cannot be compared with it")
 
 
 def _given(flags: dict[str, object]) -> list[str]:
@@ -651,7 +705,7 @@ def _carried_out(run: Callable[[], _Run]) -> _Run:
     except ProfileError as exc:
         raise refuse_invalid_profile(exc) from exc
     except UnsupportedTargetError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     except (TargetUnavailableError, JudgeUnreachableError) as exc:
         if exc.__cause__ is not None:
@@ -700,18 +754,19 @@ def _keeping(
     sidecar = exchanges_path(output)
     partner = recorded_by_partner(output)
     if partner is not None:
-        typer.echo(
+        say(
             f"error: {sidecar} holds the exchanges {partner} recorded, and keeping this run's "
-            f"beside {output} would replace them — choose another --output",
-            err=True,
+            f"beside {output} would replace them — choose another --output"
         )
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
     replaces = earlier_run_kept(output)
-    if sidecar.is_file() and not sidecar.is_symlink() and replaces is None:
-        typer.echo(
+    found = inspect_or_exit(
+        sidecar, "this run's exchanges cannot be kept there", follow_links=False
+    )
+    if found is not None and stat.S_ISREG(found.st_mode) and replaces is None:
+        say(
             f"error: {sidecar} holds exchanges no run saved at {output} recorded, and keeping "
-            f"this run's beside it would replace them — choose another --output",
-            err=True,
+            f"this run's beside it would replace them — choose another --output"
         )
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
     return prof, replaces
@@ -758,7 +813,7 @@ def _finish_probe(  # noqa: PLR0913 — what the command does with a finished ru
     also when a failed format or reporter boundary ends the command first.
     """
     for stop in verification.judge_stops:
-        typer.echo(f"warning: {stop}", err=True)
+        say(f"warning: {stop}")
     try:
         outputs.write(verification, output, keeps_exchanges=_keeps(verification, output))
         _write_exchanges(verification, output, keep=keep, replaces=replaces, outputs=outputs)
@@ -814,17 +869,13 @@ def _write_exchanges(
     record = verification.manifest.exchanges
     if output is None or kept is None or record is None:
         if keep and output is not None:
-            typer.echo(
-                "warning: nothing was kept — no rule finished a chat exchange in the plain pass",
-                err=True,
-            )
+            say("warning: nothing was kept — no rule finished a chat exchange in the plain pass")
         return
     path = exchanges_path(output)
-    if path.is_file() and not path.is_symlink() and digest_of(path) != replaces:
-        typer.echo(
+    if is_file(path) and not is_link(path) and digest_of(path) != replaces:
+        say(
             f"error: {path} changed while the probe ran and no run saved at {output} records "
-            f"it, so it was kept and this run's exchanges were not written",
-            err=True,
+            f"it, so it was kept and this run's exchanges were not written"
         )
         _save_without_exchanges(verification, output, outputs)
         outputs.end_unwritten(verification, "the run's kept exchanges could not be written")
@@ -832,7 +883,7 @@ def _write_exchanges(
         # Bytes, so no platform translates line endings away from what the digest covers.
         replace_whole(path, render_recording(kept).encode("utf-8"))
     except OSError as exc:
-        typer.echo(f"error: could not write the kept exchanges to {path}: {exc}", err=True)
+        say(f"error: could not write the kept exchanges to {path}: {exc}")
         if replaces is not None and digest_of(path) == replaces:
             with suppress(OSError):
                 path.unlink()
@@ -843,7 +894,7 @@ def _write_exchanges(
         if record.altered
         else ""
     )
-    typer.echo(f"kept {record.count} exchange(s) in {path}{altered}", err=True)
+    say(f"kept {record.count} exchange(s) in {path}{altered}")
 
 
 def _save_without_exchanges(verification: Verification, output: Path, outputs: RunOutputs) -> None:

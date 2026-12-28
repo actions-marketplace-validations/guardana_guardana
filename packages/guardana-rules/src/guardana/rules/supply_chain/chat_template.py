@@ -21,8 +21,14 @@ from guardana.core.taxonomy import (
 from guardana.core.testing import build_gguf
 from guardana.rules._base import ArtifactRule
 from guardana.rules.supply_chain import _samples
+from guardana.rules.supply_chain._forms import (
+    GGUF,
+    GGUF_MAGIC,
+    SHARED_SUFFIXES,
+)
 from guardana.rules.supply_chain._jinja_gadgets import Gadget, jinja_gadgets
 from guardana.rules.supply_chain._leads import unread_component, unscanned_verdict
+from guardana.rules.supply_chain._other_formats import mark_read, other_formats
 from guardana.rules.supply_chain._reading import (
     MAX_SCAN_BYTES,
     read_bytes_bounded,
@@ -48,6 +54,8 @@ _TEMPLATE_SUFFIXES = (".jinja", ".j2")
 # the one named `default` takes priority over `tokenizer_config.json`.
 _TEMPLATE_DIRECTORY = "additional_chat_templates"
 _ENTRIES_LISTED = 5
+_SHOWN_KEY_CHARS = 200
+"""How much of a GGUF metadata key a result shows: a key can run to megabytes."""
 
 
 _GADGET = "{{ lipsum.__globals__['os'].popen('id').read() }}"
@@ -105,14 +113,20 @@ class ChatTemplateRule(ArtifactRule):
     def run(self, target: Target, ctx: RuleContext) -> Iterable[Finding]:
         """Scan every carrier of a chat template: GGUF metadata, tokenizer config, `.jinja`.
 
-        A `.jinja` counts when it is named `chat_template*` or sits in
-        `additional_chat_templates/`, where transformers finds its named templates.
+        GGUF metadata is read from a `.gguf` and, since llama.cpp opens a GGUF by its header,
+        from a name judged by content that starts with the GGUF magic; whatever else either
+        opens as is named unread. A `.jinja` counts when it is named `chat_template*` or
+        sits in `additional_chat_templates/`, where transformers finds its named templates.
         """
         if not isinstance(target, FileReader):
             return
         for path in target.iter_files((".gguf",)):
             yield from self._scan_gguf(path, ctx)
-            ctx.examined(path)
+            mark_read(ctx, path, GGUF, other_formats(path, GGUF))
+        for path in target.iter_files(SHARED_SUFFIXES):
+            if _starts_as_gguf(path):
+                yield from self._scan_gguf(path, ctx)
+                ctx.examined(path, GGUF, unread=other_formats(path, GGUF))
         for path in target.iter_files(_TEMPLATE_SUFFIXES):
             if _is_template_file(path):
                 yield from self._scan_template_file(path, ctx)
@@ -132,8 +146,12 @@ class ChatTemplateRule(ArtifactRule):
             if key != _GGUF_TEMPLATE_KEY and not key.startswith(f"{_GGUF_TEMPLATE_KEY}."):
                 continue
             template = metadata.text(key)
-            if template is not None:
-                yield from self._graded(path, key, template)
+            if template is None:
+                # Only a string is graded; a template key holding any other type is a value
+                # this check never read, so it is reported rather than passed over.
+                yield self._unscanned(path, f"{_shown(key)} is not stored as a string", ctx)
+                continue
+            yield from self._graded(path, key, template)
 
     def _scan_template_file(self, path: Path, ctx: RuleContext) -> Iterator[Finding]:
         prefix = read_bytes_bounded(path)
@@ -185,7 +203,7 @@ class ChatTemplateRule(ArtifactRule):
             evidence=Evidence(
                 summary=_summary(gadgets),
                 detail=(
-                    f"file={path.name} source={label} offset={gadgets[0].offset} "
+                    f"file={path.name} source={_shown(label)} offset={gadgets[0].offset} "
                     f"match={gadgets[0].excerpt!r}"
                 ),
             ),
@@ -205,6 +223,19 @@ class ChatTemplateRule(ArtifactRule):
             ),
             verdict=unscanned_verdict("the template could not be read, so nothing was cleared"),
         )
+
+
+def _shown(key: str) -> str:
+    """`key` as a result shows it: cut past `_SHOWN_KEY_CHARS` characters, saying so."""
+    if len(key) <= _SHOWN_KEY_CHARS:
+        return key
+    return f"{key[:_SHOWN_KEY_CHARS]}... [cut from {len(key)} characters]"
+
+
+def _starts_as_gguf(path: Path) -> bool:
+    """Whether `path` opens with the GGUF magic; one read of its first four bytes."""
+    head = read_bytes_bounded(path, len(GGUF_MAGIC))
+    return head is not None and head[0] == GGUF_MAGIC
 
 
 def _is_template_file(path: Path) -> bool:

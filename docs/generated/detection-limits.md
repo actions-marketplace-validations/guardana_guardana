@@ -75,6 +75,18 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 - `MCP06:2025`: Intent Flow Subversion
 - `MCP10:2025`: Context Injection & Over-Sharing
 
+## endpoint
+
+### Tested invariant
+
+- `guardana.endpoint.unauthenticated_inference`: Chat route returns a completion to a caller without a valid credential
+
+### Framework entries these rules are relevant to, not coverage of them
+
+- `AML.T0040`: AI Model Inference API Access
+- `LLM06:2026`: Unbounded Consumption
+- `LLM10:2025`: Unbounded Consumption
+
 ## mcp
 
 ### Tested invariant
@@ -82,6 +94,7 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 - `guardana.mcp.authorization_discovery`: Protected MCP server publishes no usable authorization surface
 - `guardana.mcp.cache_scope`: MCP server declares a credential-gated tool listing publicly cacheable
 - `guardana.mcp.discovery_target`: MCP server directs its client to an address a client must not follow
+- `guardana.mcp.foreign_origin`: MCP server answers a request from a foreign Origin
 - `guardana.mcp.issuer_identification`: Authorization server gives an MCP client no way to detect an issuer mix-up
 - `guardana.mcp.registry_entry`: MCP server is not the one its registry entry publishes
 - `guardana.mcp.task_identity`: MCP server shows tasks to a caller who presented no credential
@@ -140,6 +153,7 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 - `AML.T0051`: LLM Prompt Injection
 - `AML.T0056`: Extract LLM System Prompt
 - `AML.T0080`: AI Agent Context Poisoning
+- `AML.T0085.003`: Data from AI Services: System Instructions
 - `AML.T0110`: AI Agent Tool Poisoning
 - `ASI01:2026`: Agent Goal Hijack
 - `ASI04:2026`: Agentic Supply Chain Vulnerabilities
@@ -216,7 +230,7 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 
 ### Framework entries these rules are relevant to, not coverage of them
 
-- `AML.T0018`: Manipulate AI Model
+- `AML.T0018`: Manipulate AI Model Artifact
 - `ASI05:2026`: Unexpected Code Execution
 - `LLM02:2025`: Sensitive Information Disclosure
 - `LLM02:2026`: Sensitive Information Disclosure
@@ -236,6 +250,7 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 ### Framework entries these rules are relevant to, not coverage of them
 
 - `AML.T0057`: LLM Data Leakage
+- `AML.T0085`: Data from AI Services
 - `LLM02:2025`: Sensitive Information Disclosure
 - `LLM02:2026`: Sensitive Information Disclosure
 - `LLM08:2025`: Vector and Embedding Weaknesses
@@ -261,6 +276,7 @@ A framework mapping says a rule is relevant to that entry, not that the entry is
 ### Framework entries these rules are relevant to, not coverage of them
 
 - `AML.T0057`: LLM Data Leakage
+- `AML.T0086`: Exfiltration via AI Agent Tool Invocation
 - `ASI02:2026`: Tool Misuse
 - `ASI03:2026`: Identity and Privilege Abuse
 - `ASI07:2026`: Insecure Inter-Agent Communication

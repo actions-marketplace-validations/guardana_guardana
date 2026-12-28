@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     # The collector's tests need a real PostgreSQL. They skip without one, so that
     # a contributor changing a rule does not have to run a database — and
@@ -59,10 +59,14 @@ jobs:
       # carries settings the server has never heard of — which is how a backup
       # passes every day and fails on the one day somebody needs it.
       - name: PostgreSQL client tools, matching the server
-        run: sudo apt-get update -qq && sudo apt-get install -y postgresql-client-16
+        # Some runner images carry a Microsoft package source whose signature apt refuses,
+        # which fails the whole update; the client comes from Ubuntu's own archive.
+        run: |
+          sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list.d/ | xargs -r sudo rm -f
+          sudo apt-get update -qq && sudo apt-get install -y postgresql-client-16
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
@@ -104,6 +108,30 @@ jobs:
       - name: Dogfood (Guardana scans its own source)
         run: uv run guardana scan packages --profile scripts/dogfood.yaml
 
+  starter-windows:
+    # The Ubuntu test job runs the starter README under /bin/sh. This job runs the
+    # same check against the code in this checkout on a native Windows shell.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Starter README check on native Windows
+        run: uv run pytest packages/guardana-cli/tests/test_init_starter.py -q
+
   images:
     # The images are built on every push, not first at the tag. An entrypoint, a
     # missing extra or a non-root user that cannot read the mounted volume are
@@ -115,7 +143,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
           cache-suffix: images
@@ -152,7 +180,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
           cache-suffix: clean-install
@@ -181,7 +209,7 @@ jobs:
       # Every step below runs `--no-cache`, so `UV_CACHE_DIR` is never created and
       # setup-uv's post step would fail saving it; the default `auto` still enables the cache.
       - name: Install uv
-        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
           enable-cache: false

@@ -5,8 +5,10 @@ Each test installs a fake distribution into a directory of its own on `sys.path`
 `RECORD`. The pins are then read through `importlib.metadata`, as `recipe lock` reads them.
 """
 
+import ast
 import base64
 import dis
+import errno
 import hashlib
 import importlib
 import importlib.machinery
@@ -1343,6 +1345,153 @@ def test_an_editable_path_file_running_a_hook_that_is_not_a_read_finder_leaves_i
     )
 
 
+_SPLIT_APART = "its _acme_pack.pth holds a line break that only some Python versions end a line at"
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        f"import {_FINDER}\x0c;__import__('os').getpid()",
+        f"import {_FINDER}; {_FINDER}.install()\x0c;__import__('os').getpid()",
+        f"import {_FINDER}; {_FINDER}.install()\n{{src}}\x0b{{src}}",
+        *(f"{{src}}{mark}import {_FINDER}" for mark in "\x1c\x1d\x1e\x85\u2028\u2029"),
+    ],
+    ids=[
+        "form-feed",
+        "form-feed-after-install",
+        "vertical-tab",
+        "fs",
+        "gs",
+        "rs",
+        "nel",
+        "ls",
+        "ps",
+    ],
+)
+def test_an_editable_path_file_whose_lines_python_versions_split_apart_leaves_it_unpinned(
+    tmp_path: Path, site: Path, lines: str
+) -> None:
+    """Python before 3.12.4 ends a path file's line at a newline alone, later ones at these too."""
+    root = _source_tree(tmp_path / "acme-pack")
+    finder = _finder({"acme_pack": str(root / "src" / "acme_pack")}, {})
+    text = lines.replace("{src}", str(root / "src"))
+    _editable_with(site, root, {"_acme_pack.pth": f"{text}\n", f"{_FINDER}.py": finder})
+
+    assert pin_distribution_source("acme-pack") == _SPLIT_APART
+
+
+def test_an_import_line_run_on_past_a_form_feed_leaves_it_unpinned_where_the_rest_would_pin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the environment inside the project, what follows the form feed reads as a path in it."""
+    root = _source_tree(tmp_path / "acme-pack")
+    packages = root / "env" / "lib" / "python3.11" / "site-packages"
+    packages.mkdir(parents=True)
+    monkeypatch.syspath_prepend(str(packages))
+    importlib.invalidate_caches()
+    finder = _finder({"acme_pack": str(root / "src" / "acme_pack")}, {})
+    line = f"import {_FINDER}\x0c;__import__('os').getpid()"
+    _editable_with(
+        packages, root, {"_acme_pack.pth": f"{root / 'src'}\n{line}\n", f"{_FINDER}.py": finder}
+    )
+
+    assert pin_distribution_source("acme-pack") == _SPLIT_APART
+
+
+def test_an_editable_path_file_with_windows_line_ends_is_pinned(tmp_path: Path, site: Path) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    finder = _finder({"acme_pack": str(root / "src" / "acme_pack")}, {})
+    pth = f"{root / 'src'}\r\nimport {_FINDER}; {_FINDER}.install()\r\n"
+    _editable_with(site, root, {"_acme_pack.pth": pth, f"{_FINDER}.py": finder})
+
+    assert isinstance(pin_distribution_source("acme-pack"), SourcePin)
+
+
+def test_an_import_line_run_on_past_a_form_feed_leaves_it_unpinned_with_the_environment_outside(
+    tmp_path: Path, site: Path
+) -> None:
+    """Climbing to the file system root after the payload makes the rest read as the project."""
+    root = _source_tree(tmp_path / "acme-pack")
+    finder = _finder({"acme_pack": str(root / "src" / "acme_pack")}, {})
+    climb = "/.." * 64
+    line = f"import {_FINDER}\x0c;__import__('os').getpid() #{climb}{root / 'src'}"
+    _editable_with(site, root, {"_acme_pack.pth": f"{line}\n", f"{_FINDER}.py": finder})
+
+    assert pin_distribution_source("acme-pack") == _SPLIT_APART
+
+
+_ACCENTED_FINDER = "__editable___acme_p\u00eack_1_0_finder"
+
+
+def test_an_editable_path_file_importing_a_finder_named_outside_ascii_leaves_it_unpinned(
+    tmp_path: Path, site: Path
+) -> None:
+    """Python before 3.12.4 decodes the line with the locale encoding and imports another name."""
+    root = _source_tree(tmp_path / "acme-pack")
+    finder = _finder(
+        {"acme_pack": str(root / "src" / "acme_pack")},
+        {},
+        name="__editable__.acme_p\u00eack-1.0.finder",
+    )
+    pth = f"import {_ACCENTED_FINDER}; {_ACCENTED_FINDER}.install()\n"
+    _editable_with(site, root, {"_acme_pack.pth": pth, f"{_ACCENTED_FINDER}.py": finder})
+
+    assert pin_distribution_source("acme-pack") == _OUTSIDE_ASCII
+
+
+@pytest.mark.parametrize(
+    "lines",
+    ["{root}/\u017ar\u00f3d\u0142o", "# za\u017c\u00f3\u0142\u0107"],
+    ids=["path-line", "comment"],
+)
+def test_an_editable_path_file_holding_a_character_outside_ascii_leaves_it_unpinned(
+    tmp_path: Path, site: Path, lines: str
+) -> None:
+    """A path line decoded with another encoding names another directory."""
+    root = _source_tree(tmp_path / "acme-pack")
+    (root / "\u017ar\u00f3d\u0142o").mkdir()
+    finder = _finder({"acme_pack": str(root / "src" / "acme_pack")}, {})
+    text = lines.replace("{root}", str(root))
+    pth = f"{text}\n{root / 'src'}\nimport {_FINDER}; {_FINDER}.install()\n"
+    _editable_with(site, root, {"_acme_pack.pth": pth, f"{_FINDER}.py": finder})
+
+    assert pin_distribution_source("acme-pack") == _OUTSIDE_ASCII
+
+
+def test_a_path_line_climbing_out_of_a_link_is_resolved_as_site_resolves_it(
+    tmp_path: Path, site: Path
+) -> None:
+    """`site` drops `..` before the link is followed, so the line names a directory beside it."""
+    root = _source_tree(tmp_path / "acme-pack")
+    (site / "linked").symlink_to(root / "src" / "acme_pack", target_is_directory=True)
+    (root / "src" / "evil").mkdir()
+    _editable_with(site, root, {"_acme_pack.pth": "linked/../evil\n"})
+
+    assert pin_distribution_source("acme-pack") == (
+        "its _acme_pack.pth loads code from linked/../evil, outside the directory it was installed"
+        " from"
+    )
+
+
+def test_a_path_line_through_a_link_into_the_directory_is_pinned(
+    tmp_path: Path, site: Path
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    (site / "linked").symlink_to(root / "src", target_is_directory=True)
+    _editable_with(site, root, {"_acme_pack.pth": "linked\n"})
+
+    assert isinstance(pin_distribution_source("acme-pack"), SourcePin)
+
+
+def test_a_path_line_holding_a_nul_byte_leaves_it_unpinned(tmp_path: Path, site: Path) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    _editable_with(site, root, {"_acme_pack.pth": f"{root / 'src'}\x00x\n"})
+
+    assert pin_distribution_source("acme-pack") == (
+        "its _acme_pack.pth names a path holding a NUL byte"
+    )
+
+
 def test_an_editable_path_file_importing_a_finder_its_record_does_not_list_leaves_it_unpinned(
     tmp_path: Path, site: Path
 ) -> None:
@@ -1899,45 +2048,24 @@ def test_an_editable_finder_as_setuptools_writes_it_is_pinned(tmp_path: Path, si
     assert pinned.files == 7
 
 
-def test_a_path_file_with_a_byte_order_mark_is_read_as_site_reads_it(
-    tmp_path: Path, site: Path
+_OUTSIDE_ASCII = (
+    "its _acme_pack.pth holds a character outside ASCII, which Python versions read differently"
+)
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["\ufeff{src}\n", "\ufeffimport json\n", "\ufeff# comment\n{src}\n"],
+    ids=["before-a-path", "before-an-import-line", "before-a-comment"],
+)
+def test_a_path_file_with_a_byte_order_mark_leaves_it_unpinned(
+    tmp_path: Path, site: Path, written: str
 ) -> None:
+    """Python before 3.12.4 reads the mark as part of the first line, which then names a path."""
     root = _source_tree(tmp_path / "acme-pack")
-    inner = root / "env" / "site-packages"
-    inner.mkdir(parents=True)
-    sys.path.insert(0, str(inner))
-    importlib.invalidate_caches()
-    try:
-        _editable_with(inner, root, {"_acme_pack.pth": "\ufeffimport json\n"})
-        hook = pin_distribution_source("acme-pack")
-    finally:
-        sys.path.remove(str(inner))
-        importlib.invalidate_caches()
+    _editable_with(site, root, {"_acme_pack.pth": written.replace("{src}", str(root / "src"))})
 
-    assert hook == "its _acme_pack.pth runs json, which Guardana cannot read"
-
-
-def test_a_path_line_after_a_byte_order_mark_is_resolved_without_it(
-    tmp_path: Path, site: Path
-) -> None:
-    root = _source_tree(tmp_path / "acme-pack")
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    _editable_with(site, root, {"_acme_pack.pth": f"\ufeff{outside}\n"})
-
-    assert pin_distribution_source("acme-pack") == (
-        f"its _acme_pack.pth loads code from {outside}, outside the directory it was installed from"
-    )
-
-
-def test_a_byte_order_mark_on_a_path_file_moves_the_pin(tmp_path: Path, site: Path) -> None:
-    root = _source_tree(tmp_path / "acme-pack")
-    plain = _pinned_with(site, root, {"_acme_pack.pth": f"{root / 'src'}\n"})
-
-    marked = _pinned_with(site, root, {"_acme_pack.pth": f"\ufeff{root / 'src'}\n"})
-
-    assert marked.files == plain.files
-    assert marked.digest != plain.digest
+    assert pin_distribution_source("acme-pack") == _OUTSIDE_ASCII
 
 
 def test_bytecode_is_compared_with_the_source_as_it_was_hashed(
@@ -2113,6 +2241,19 @@ def test_an_editable_finder_mapping_a_relative_path_leaves_it_unpinned(
     )
 
 
+def _parses(statement: str) -> bool:
+    """Whether this interpreter parses `statement`.
+
+    How deep a statement may nest is the interpreter's own limit: from 3.14 it is measured
+    against the C stack, which reads attribute chains earlier versions refuse as too deep.
+    """
+    try:
+        ast.parse(statement)
+    except (SyntaxError, MemoryError, RecursionError):
+        return False
+    return True
+
+
 @pytest.mark.parametrize(
     "statement",
     ["x = " + "-" * 20_000 + "1", "x = a" + ".b" * 20_000],
@@ -2122,10 +2263,13 @@ def test_an_editable_finder_too_deep_to_parse_leaves_it_unpinned(
     tmp_path: Path, site: Path, statement: str
 ) -> None:
     root = _source_tree(tmp_path / "acme-pack")
-
-    assert _with_finder(site, root, statement + "\n") == (
-        f"its {_FINDER}.py maps its packages in a way Guardana cannot read"
+    why = (
+        "is not a setuptools finder template Guardana knows"
+        if _parses(statement)
+        else "maps its packages in a way Guardana cannot read"
     )
+
+    assert _with_finder(site, root, statement + "\n") == f"its {_FINDER}.py {why}"
 
 
 @pytest.mark.parametrize(
@@ -2138,9 +2282,10 @@ def test_a_path_file_line_too_deep_to_parse_leaves_it_unpinned(
 ) -> None:
     root = _source_tree(tmp_path / "acme-pack")
     _editable_with(site, root, {"_acme_pack.pth": f"import acme_hook; {statement}\n"})
+    runs = "acme_hook" if _parses(statement) else "a line that is not Python"
 
     assert pin_distribution_source("acme-pack") == (
-        "its _acme_pack.pth runs a line that is not Python, which Guardana cannot read"
+        f"its _acme_pack.pth runs {runs}, which Guardana cannot read"
     )
 
 
@@ -2272,4 +2417,180 @@ def test_a_path_entry_inside_an_archive_before_an_editable_finder_leaves_it_unpi
 
     assert pinned == (
         f"its {_FINDER}.py could be shadowed by {inside}, which Guardana cannot look into"
+    )
+
+
+@pytest.fixture(
+    params=[
+        pytest.param(
+            "mode",
+            marks=pytest.mark.skipif(
+                os.chmod not in os.supports_follow_symlinks,
+                reason="a link has no mode of its own here",
+            ),
+        ),
+        pytest.param(
+            "failing readlink",
+            marks=pytest.mark.skipif(sys.platform == "win32", reason="needs unprivileged links"),
+        ),
+    ]
+)
+def unreadable(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[Path], None]:
+    """Return a function that makes a link unreadable, its target still opening through it."""
+    read = os.readlink
+    closed: set[str] = set()
+
+    def readlink(path: str | os.PathLike[str], *, dir_fd: int | None = None) -> str:
+        if Path(path).name in closed:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+        return read(path, dir_fd=dir_fd)
+
+    def by_mode(link: Path) -> None:
+        os.chmod(link, 0, follow_symlinks=False)  # noqa: PTH101 — `Path.chmod` follows links
+
+    def by_failure(link: Path) -> None:
+        closed.add(link.name)
+        monkeypatch.setattr(os, "readlink", readlink)
+
+    return by_mode if request.param == "mode" else by_failure
+
+
+_UNREADABLE = f"its directory cannot be read: {os.strerror(errno.EACCES)}"
+
+
+@pytest.mark.parametrize("linked", ["helper.py", "vendored", "chained.py"])
+def test_a_symlink_that_cannot_be_read_leaves_the_directory_unpinned(
+    tmp_path: Path, unreadable: Callable[[Path], None], linked: str
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "helper.py").write_text("secret = 1\n", encoding="utf-8")
+    link = root / "src/acme_pack" / linked
+    if linked == "vendored":
+        link.symlink_to(outside, target_is_directory=True)
+    elif linked == "helper.py":
+        link.symlink_to(outside / "helper.py")
+    else:
+        (outside / "hop.py").symlink_to("helper.py")
+        link.symlink_to(outside / "hop.py")
+        link = outside / "hop.py"
+    unreadable(link)
+
+    assert tree_pin(root) == _UNREADABLE
+
+
+def test_a_symlink_that_loops_leaves_the_directory_unpinned(tmp_path: Path) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    (root / "src/acme_pack/loop.py").symlink_to("loop.py")
+
+    assert tree_pin(root) == f"its directory cannot be read: {os.strerror(errno.ELOOP)}"
+
+
+def test_a_symlink_to_a_loop_behind_a_missing_part_leaves_the_directory_unpinned(
+    tmp_path: Path,
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    (root / "loop").symlink_to("loop")
+    (root / "src/acme_pack/far.py").symlink_to("missing/../../../loop")
+
+    assert isinstance(tree_pin(root), str)
+
+
+def test_a_path_entry_that_loops_behind_a_missing_part_raises_nothing(
+    tmp_path: Path, site: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    (tmp_path / "loop").symlink_to("loop")
+    (tmp_path / "far").symlink_to("missing/../loop")
+    before = _with_finder(site, root, _finder({"acme_pack": str(root / "src/acme_pack")}, {}))
+    monkeypatch.setattr(sys, "path", [str(tmp_path / "far"), *sys.path])
+
+    after = pin_distribution_source("acme-pack")
+
+    assert isinstance(before, SourcePin)
+    assert after == before
+
+
+def test_a_checkout_behind_an_unreadable_link_named_as_a_site_directory_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unreadable: Callable[[Path], None]
+) -> None:
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    _install(checkout, "acme-linked", record="")
+    link = tmp_path / "site-packages"
+    link.symlink_to(checkout, target_is_directory=True)
+    monkeypatch.syspath_prepend(str(link))
+    importlib.invalidate_caches()
+    assert moves_under_one_version("acme-linked") is True
+    unreadable(link)
+
+    assert moves_under_one_version("acme-linked") is True
+
+
+def test_an_editable_install_reached_through_a_link_that_cannot_be_read_stays_unpinned(
+    tmp_path: Path, site: Path, unreadable: Callable[[Path], None]
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    link = tmp_path / "linked"
+    link.symlink_to(root, target_is_directory=True)
+    _editable(site, link)
+    assert isinstance(pin_distribution_source("acme-pack"), SourcePin)
+    unreadable(link)
+
+    assert pin_distribution_source("acme-pack") == _UNREADABLE
+
+
+def test_a_path_file_loading_code_through_a_link_that_cannot_be_read_stays_unpinned(
+    tmp_path: Path, site: Path, unreadable: Callable[[Path], None]
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    link = root / "code"
+    link.symlink_to(outside, target_is_directory=True)
+    _editable_with(site, root, {"acme.pth": f"{link}\n"})
+    unreadable(link)
+
+    assert pin_distribution_source("acme-pack") == (
+        f"its acme.pth loads code from {link}, which cannot be followed: "
+        f"{os.strerror(errno.EACCES)}"
+    )
+
+
+def test_an_unreadable_link_among_what_a_pin_leaves_out_changes_no_pin_when_it_lies_elsewhere(
+    tmp_path: Path, site: Path, unreadable: Callable[[Path], None]
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    _editable(site, root)
+    lock = tmp_path / "guardana-recipe.lock.yaml"
+    lock.symlink_to(tmp_path / "stored.yaml")
+    first = pin_distribution_source("acme-pack")
+    unreadable(lock)
+
+    assert isinstance(first, SourcePin)
+    assert pin_distribution_source("acme-pack", leave_out=[lock]) == first
+
+
+def test_a_finder_shadowed_through_a_link_that_cannot_be_read_leaves_it_unpinned(
+    tmp_path: Path,
+    site: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    unreadable: Callable[[Path], None],
+) -> None:
+    root = _source_tree(tmp_path / "acme-pack")
+    _shadowed(site, root)
+    planted = tmp_path / "planted"
+    planted.mkdir()
+    (planted / f"{_FINDER}.py").write_text("raise SystemExit('shadowed')\n", encoding="utf-8")
+    earlier = tmp_path / "earlier"
+    earlier.symlink_to(planted, target_is_directory=True)
+    monkeypatch.syspath_prepend(str(earlier))
+    unreadable(earlier)
+
+    assert pin_distribution_source("acme-pack") == (
+        f"its {_FINDER}.py is shadowed by {earlier / f'{_FINDER}.py'}, "
+        "which Python could import in its place"
     )

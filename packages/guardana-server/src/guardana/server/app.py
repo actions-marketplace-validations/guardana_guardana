@@ -33,8 +33,13 @@ from guardana.server.security import (
     guard,
     require_authentication,
 )
-from guardana.server.stats import STATS_WINDOW, compute_stats
-from guardana.server.store import InMemoryStore, Store
+from guardana.server.stats import (
+    STATS_SOURCES,
+    STATS_WINDOW,
+    compute_stats,
+    with_sources_outside,
+)
+from guardana.server.store import Added, ConflictingRunError, InMemoryStore, Store
 from guardana.server.tenancy import TenantScope, UnscopedQueryError
 from pydantic import BaseModel
 
@@ -45,6 +50,7 @@ _BODYLESS = frozenset({"GET", "HEAD", "OPTIONS"})
 _NO_CONTENT = 204
 _UNAUTHORIZED = 401
 _FORBIDDEN = 403
+_CONFLICT = 409
 _UNAVAILABLE = 503
 _SERVER_ERROR = 500
 _TRUTHY = {"1", "true", "yes", "on"}
@@ -140,13 +146,14 @@ def create_app(
         Authenticated | None, Depends(_noting_acceptance(guard(database_url, Scope.READ)))
     ]
     ingest_docs = _documented(database_url, Scope.INGEST)
+    ingest_docs["responses"] = {**ingest_docs.get("responses", {}), **_CONFLICT_DOCS}
     read_docs = _documented(database_url, Scope.READ)
 
     @app.post("/findings", **ingest_docs)
     def post_findings(submission: Submission, identity: ingesting) -> dict[str, object]:
         redacted = _admissible(submission)
         try:
-            stored = active_store.add(_scope_of(identity), redacted)
+            added = active_store.add(_scope_of(identity), redacted)
         except EnvironmentMismatchError as exc:
             # `403`, like a missing scope: the caller *is* somebody, and that
             # somebody may not write here. A `422` would read as "your envelope is
@@ -154,6 +161,9 @@ def create_app(
             # correct. The refusal itself belongs to the store, where no future
             # caller can route around it.
             raise HTTPException(status_code=_FORBIDDEN, detail=str(exc)) from exc
+        except ConflictingRunError as exc:
+            raise HTTPException(status_code=_CONFLICT, detail=str(exc)) from exc
+        stored = added is Added.STORED
         return {
             "status": "ok",
             # `False` when this run was already held: a retried job is not a
@@ -161,6 +171,9 @@ def create_app(
             # nothing for is a log that double-counts.
             "duplicate": not stored,
             "stored": len(submission.findings) if stored else 0,
+            # Whether a duplicate's content was compared with the held run's; `False`
+            # for a run stored before the collector kept content digests.
+            "compared": None if stored else added is Added.DUPLICATE,
             # Echoed so a pipeline's log records which credential wrote the run and
             # into which tenant — the first thing anyone asks of an audit trail.
             "accepted_by": identity.name if identity is not None else None,
@@ -210,6 +223,16 @@ def _installed_version() -> str:
         return version("guardana-server")
     except PackageNotFoundError:
         return "unknown"
+
+
+_CONFLICT_DOCS: dict[int | str, dict[str, Any]] = {
+    _CONFLICT: {
+        "description": (
+            "This tenant already holds the run this submission names, in the same "
+            "environment, with different content. Nothing is stored; the detail names the run."
+        )
+    }
+}
 
 
 def _documented(database_url: str | None, scope: Scope) -> dict[str, Any]:
@@ -388,10 +411,11 @@ def _mount_dashboard(
     """Add the read-only dashboard page and its aggregated `/stats` data endpoint.
 
     The page itself is static HTML and carries no findings; `/stats` aggregates the
-    tenant's newest `STATS_WINDOW` submissions, so that is where the key is
-    required. `reading` is FastAPI's `Depends` marker rather than an identity —
-    typed as such, because annotating a dependency marker as the value it
-    eventually produces reads as a lie to everybody except the type checker.
+    tenant's newest `STATS_WINDOW` submissions and names the sources it holds only
+    older ones from, so that is where the key is required. `reading` is FastAPI's
+    `Depends` marker rather than an identity — typed as such, because annotating a
+    dependency marker as the value it eventually produces reads as a lie to
+    everybody except the type checker.
     """
     page = render_dashboard(refresh_seconds)
     headers = dashboard_headers(page)
@@ -404,10 +428,15 @@ def _mount_dashboard(
 
     @app.get("/stats", **read_docs)
     def get_stats(identity: reading) -> dict[str, object]:  # type: ignore[valid-type]
-        # One past the window, so the answer can say whether older submissions
-        # were left out rather than presenting a capped aggregate as the whole.
-        held = store.records(_scope_of(identity), limit=STATS_WINDOW + 1)
-        return asdict(compute_stats(held, window=STATS_WINDOW))
+        scope = _scope_of(identity)
+        # One past each bound, so the answer can say what it left out rather than
+        # presenting a capped aggregate as the whole. Sources are listed first: a
+        # source whose first run lands between the reads is then counted in the
+        # window, never reported as holding only older submissions.
+        sources = store.sources(scope, limit=STATS_SOURCES + 1)
+        held = store.records(scope, limit=STATS_WINDOW + 1)
+        stats = compute_stats(held, window=STATS_WINDOW)
+        return asdict(with_sources_outside(stats, sources, STATS_SOURCES))
 
     @app.get("/catalog")
     def get_catalog() -> dict[str, dict[str, str]]:

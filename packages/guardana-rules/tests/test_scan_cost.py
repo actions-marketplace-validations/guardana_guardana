@@ -15,21 +15,36 @@ rule can defend.
 import ast
 import collections
 import gzip
+import io
 import os
 import sys
+import tarfile
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from types import FrameType
 from typing import Any
 
 import pytest
+from _zip_entries import write_entry
 from guardana.core import inventory
 from guardana.core.plugins import PluginMode, PluginTrust
 from guardana.core.profile.model import Policy, Profile
 from guardana.core.registry import Registry
+from guardana.core.rule import RuleContext
 from guardana.core.runner import Runner
 from guardana.core.target import ArtifactTarget
-from guardana.rules.supply_chain import _ast_names, keras_lambda, pickle_opcode, saved_model_ops
+from guardana.core.testing import build_gguf
+from guardana.rules.supply_chain import (
+    _ast_names,
+    chat_template,
+    keras_lambda,
+    pickle_opcode,
+    saved_model_ops,
+)
+from guardana.rules.supply_chain.chat_template import ChatTemplateRule
+from guardana.rules.supply_chain.keras_lambda import KerasLambdaRule
+from guardana.rules.supply_chain.pickle_opcode import PickleOpcodeRule
 
 _SOURCE_FILES = 6
 # The one walk belongs to the target; every rule filters its listing.
@@ -198,6 +213,7 @@ def _opens_by_reader(
             ("pickle_opcode", pickle_opcode),
             ("keras_lambda", keras_lambda),
             ("saved_model_ops", saved_model_ops),
+            ("chat_template", chat_template),
             ("inventory", inventory),
         )
         if module.__file__ is not None
@@ -255,6 +271,48 @@ def test_a_file_whose_name_says_nothing_costs_each_reader_one_read(
     assert all(count <= 1 for count in opens.values()), (
         f"opens per file and reader: {dict(opens)} — a reader opens a file whose name says "
         f"nothing more than once to find out it is no model"
+    )
+
+
+def _tar(members: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for name, data in members.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def _zip(members: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in members.items():
+            write_entry(archive, name, data)
+    return buffer.getvalue()
+
+
+def test_the_inventory_opens_an_honest_plain_archive_once(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A plain archive is listed by its member names, which costs one walk of its directory
+    # or headers; the rule asking whether the inventory lists it must not walk it again.
+    rows = b"a,b\n1,2\n" * 20_000
+    honest = {
+        "data.zip": _zip({"rows.csv": rows, "notes.txt": b"hello"}),
+        "notes.tar": _tar({"notes/a.txt": rows, "notes/b.md": b"# b"}),
+        "sdist.tar.gz": gzip.compress(_tar({"pkg-1.0/setup.py": b"", "pkg-1.0/a.py": rows})),
+    }
+    for name, content in honest.items():
+        (repo / name).write_bytes(content)
+    opens = _opens_by_reader(monkeypatch, set(honest))
+    result = _runner().run(ArtifactTarget(repo))
+    assert not [f for f in result.findings if f.rule_id == "guardana.supply_chain.pickle_opcode"]
+    assert {name for name, reader in opens if reader == "pickle_opcode"} == set(honest), (
+        "the rule did not read the archives, so the counts measure nothing"
+    )
+    assert {name: opens[name, "inventory"] for name in honest} == dict.fromkeys(honest, 1), (
+        f"opens per file and reader: {dict(opens)}"
     )
 
 
@@ -356,3 +414,103 @@ def test_a_skipped_directory_is_searched_by_name_within_a_bound(
     assert not skipped.searched_all
     assert opened == []
     assert listings <= bound, f"{listings} listings inside .venv for a bound of {bound} entries"
+
+
+_PICKLE = b"\x80\x02}q\x00X\x01\x00\x00\x00wq\x01G?\xf0\x00\x00\x00\x00\x00\x00s."
+_HDF5 = b"\x89HDF\r\n\x1a\n" + bytes(64) + b'{"class_name": "Dense"}'
+_GGUF = build_gguf({"tokenizer.chat_template": "{{ messages }}"})
+
+
+def _with_hdf5(front: bytes) -> bytes:
+    return front.ljust(1024, b"\0") + _HDF5
+
+
+def _with_zip(front: bytes) -> bytes:
+    buffer = io.BytesIO(front)
+    buffer.seek(0, io.SEEK_END)
+    with zipfile.ZipFile(buffer, "w") as archive:
+        write_entry(archive, "archive/data.pkl", _PICKLE)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        pytest.param(b"plain text\n" * 9_000, (3, 1, 1), id="text"),
+        pytest.param(_PICKLE, (5, 1, 1), id="a pickle"),
+        pytest.param(_with_zip(b""), (3, 1, 1), id="a torch zip"),
+        pytest.param(_GGUF, (3, 1, 3), id="a GGUF"),
+        pytest.param(_HDF5, (3, 2, 1), id="HDF5"),
+        pytest.param(_with_zip(b"#!/bin/sh\n" * 60), (6, 1, 1), id="a zip behind a script"),
+        pytest.param(_with_hdf5(_PICKLE), (5, 2, 1), id="a pickle and HDF5"),
+        pytest.param(_with_hdf5(_with_zip(b"")), (3, 2, 1), id="a torch zip and HDF5"),
+        pytest.param(_with_hdf5(_GGUF), (3, 2, 3), id="a GGUF and HDF5"),
+        pytest.param(_with_zip(_HDF5), (6, 2, 1), id="HDF5 and a zip"),
+        pytest.param(_with_zip(_GGUF), (7, 1, 3), id="a GGUF and a zip"),
+        pytest.param(_with_zip(_with_hdf5(_GGUF)), (7, 2, 3), id="a GGUF, HDF5 and a zip"),
+    ],
+)
+def test_telling_which_formats_were_read_costs_a_scan_no_extra_opens(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    content: bytes,
+    expected: tuple[int, int, int],
+) -> None:
+    # Each rule tells which other formats it saw out of the opens it needs anyway, except
+    # that `pickle_opcode` opens a GGUF with a zip behind it once more. The engine compares
+    # names, so an open by "other" would be its bookkeeping reading a file.
+    (tmp_path / "weights.bin").write_bytes(content)
+    rules = ("pickle_opcode", "keras_lambda", "chat_template")
+    policy = Policy(include=tuple(f"guardana.supply_chain.{rule}" for rule in rules))
+    registry = Registry.discover(PluginTrust(mode=PluginMode.BUILTINS))
+    opens = _opens_by_reader(monkeypatch, {"weights.bin"})
+
+    result = Runner(registry, Profile(name="t", policy=policy)).run(ArtifactTarget(tmp_path))
+
+    assert (result.rules_run_count, result.findings, result.coverage_shortfall) == (3, (), ())
+    counted = {reader: count for (_name, reader), count in opens.items()}
+    by_inventory = counted.pop("inventory")
+    assert by_inventory <= 2
+    assert counted == dict(zip(rules, expected, strict=True))
+
+
+class _CountedFile(io.FileIO):
+    """A raw file that counts the reads made of every file opened as one."""
+
+    reads = 0
+
+    def readinto(self, buffer: Any) -> int:  # noqa: ANN401
+        _CountedFile.reads += 1
+        return super().readinto(buffer) or 0
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        pytest.param(b"plain text\n" * 90, (4, 1, 1), id="text"),
+        pytest.param(_PICKLE, (8, 1, 1), id="a pickle"),
+        pytest.param(_GGUF, (5, 1, 5), id="a GGUF"),
+        pytest.param(_HDF5, (5, 6, 1), id="HDF5"),
+    ],
+)
+def test_telling_which_formats_were_read_costs_a_file_of_one_format_a_few_reads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    content: bytes,
+    expected: tuple[int, int, int],
+) -> None:
+    (tmp_path / "weights.bin").write_bytes(content)
+
+    def path_open(self: Path, mode: str = "r", *_args: object, **_kwargs: object) -> Any:  # noqa: ANN401
+        assert mode == "rb", "only bytes are read here"
+        return io.BufferedReader(_CountedFile(self))
+
+    monkeypatch.setattr(io, "FileIO", _CountedFile)
+    monkeypatch.setattr(Path, "open", path_open)
+    counts = []
+    for rule in (PickleOpcodeRule(), KerasLambdaRule(), ChatTemplateRule()):
+        _CountedFile.reads = 0
+        assert list(rule.run(ArtifactTarget(tmp_path), RuleContext())) == []
+        counts.append(_CountedFile.reads)
+
+    assert tuple(counts) == expected

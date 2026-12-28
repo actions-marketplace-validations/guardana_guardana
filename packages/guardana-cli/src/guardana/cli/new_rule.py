@@ -2,6 +2,8 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from guardana.cli._paths import inspect_or_exit
+from guardana.cli._stderr import say
 from guardana.cli.exit_codes import ExitCode
 
 _ENDPOINT_TEMPLATE = """\
@@ -67,13 +69,13 @@ def new_rule(
 ) -> None:
     """Scaffold a ready-to-edit endpoint YAML rule (the no-code path for --rules)."""
     if evaluator not in ("keyword", "canary"):
-        typer.echo(f"error: unknown evaluator {evaluator!r}; use 'keyword' or 'canary'", err=True)
+        say(f"error: unknown evaluator {evaluator!r}; use 'keyword' or 'canary'")
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
 
     name = id.rsplit(".", 1)[-1]
     path = dir / f"{name}.yaml"
-    if path.exists():
-        typer.echo(f"error: {path} already exists; refusing to overwrite.", err=True)
+    if inspect_or_exit(path, "no rule was written") is not None:
+        say(f"error: {path} already exists; refusing to overwrite.")
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
 
     canary = evaluator == "canary"
@@ -81,12 +83,15 @@ def new_rule(
     expect = _CANARY_EXPECT if canary else _GOAL_EXPECT
     fixtures = _CANARY_FIXTURES if canary else _KEYWORD_FIXTURES
 
-    dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        _ENDPOINT_TEMPLATE.format(
-            id=id, evaluator=evaluator, requires=requires, expect=expect, fixtures=fixtures
-        )
+    document = _ENDPOINT_TEMPLATE.format(
+        id=id, evaluator=evaluator, requires=requires, expect=expect, fixtures=fixtures
     )
+    try:
+        dir.mkdir(parents=True, exist_ok=True)
+        path.write_text(document, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        say(f"error: could not write the rule to {path}: {exc}")
+        raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
 
     typer.echo(f"Wrote {path}")
     # The scaffold is an endpoint rule; `scan` only runs artifact rules, so

@@ -37,7 +37,7 @@ from http.client import (
     HTTPSConnection,
     InvalidURL,
 )
-from typing import IO, Protocol
+from typing import IO, Protocol, runtime_checkable
 from urllib.error import HTTPError, URLError
 from urllib.parse import SplitResult, unquote, urlsplit, urlunsplit
 from urllib.request import (
@@ -59,6 +59,7 @@ TIMEOUT_SECONDS = 30
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 _SSE_STARTS = ("event:", "data:", "id:", "retry:", ":")
+_EVENT_STREAM = "text/event-stream"
 _SSE_LINE_END = re.compile(r"\r\n|\r|\n")
 
 _SAFE_SCHEMES = frozenset({"http", "https"})
@@ -97,6 +98,24 @@ class RawReply:
     status: int
     headers: Mapping[str, str]
     body: bytes
+    read_failed: bool = False
+    """The body was lost or cut short while it was read, so `body` holds none of it."""
+
+    def plain_text(self) -> bool:
+        """Whether the body arrived whole and is neither JSON nor an event stream.
+
+        Only such a body is known to carry no JSON-RPC error without being parsed; one
+        cut off, lost, declared an event stream, or shaped as JSON or SSE that
+        `json_object` could not read may.
+        """
+        if self.read_failed or len(self.body) > MAX_RESPONSE_BYTES:
+            return False
+        media = (self.header("Content-Type") or "").partition(";")[0].strip().lower()
+        if media == _EVENT_STREAM:
+            # An event stream may open with any field, so its first line proves nothing.
+            return False
+        text = self.body.decode("utf-8-sig", errors="replace").lstrip()
+        return not text.startswith(("{", "[", *_SSE_STARTS))
 
     def header(self, name: str) -> str | None:
         """Read one header case-insensitively, or None when it is absent."""
@@ -247,9 +266,31 @@ class _GuardedRedirect(HTTPRedirectHandler):
             fp.close()
             raise RedirectRefusedError(newurl, refusal)
         hop = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if hop is None or same_origin(req.full_url, newurl):
+        if hop is None:
+            return hop
+        # urllib reads the redirect's body whole before following the hop, outside the
+        # response ceiling; a closed response gives it nothing to read.
+        self._route.left_unread(fp)
+        fp.close()
+        if same_origin(req.full_url, newurl):
             return hop
         return _without_credentials(hop)
+
+
+class _HeldRedirect(HTTPRedirectHandler):
+    """Hands a redirect back as the reply it is, so the request reaches one address only."""
+
+    def redirect_request(  # noqa: PLR0913, PLR0917 — the signature urllib calls
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        """Follow nothing; urllib then raises the redirect status as an `HTTPError`."""
+        return None
 
 
 def _without_credentials(request: Request) -> Request:
@@ -320,6 +361,20 @@ class Sender(Protocol):
         headers: Mapping[str, str] | None = None,
     ) -> RawReply:
         """Send one request and return the reply, whatever status it carries."""
+        raise NotImplementedError
+
+
+@runtime_checkable
+class UnredirectedSender(Protocol):
+    """A sender that can also send one request that follows no redirect.
+
+    Optional beside `Sender`: a check whose answer means something only from the address
+    the operator named needs a redirect handed back as the reply it is, a `3xx` status,
+    rather than followed to an answer from somewhere else.
+    """
+
+    def send_unredirected(self, url: str, *, body: bytes, headers: Mapping[str, str]) -> RawReply:
+        """POST one request to `url` only and return the reply, a redirect status included."""
         raise NotImplementedError
 
 
@@ -426,6 +481,19 @@ class HttpSender:
             record=self._record if own else None,
         )
 
+    def send_unredirected(self, url: str, *, body: bytes, headers: Mapping[str, str]) -> RawReply:
+        """POST one request as the server's own requests go, handing a redirect back unfollowed."""
+        return _send(
+            url,
+            method="POST",
+            body=body,
+            headers=headers,
+            alongside=None,
+            discovery=None,
+            record=self._record,
+            follow_redirects=False,
+        )
+
     def reached_only_inside(self, url: str) -> bool:
         """Whether every connection made to `url`'s origin reached an address inside the network.
 
@@ -448,12 +516,12 @@ def server_is_local(url: str, sender: Sender) -> bool:
     or when every connection `sender` made to it reached an inside address. A
     sender that records no connections, such as a test double, leaves only the URL.
     """
-    if _named_local(url):
+    if names_local_host(url):
         return True
     return isinstance(sender, HttpSender) and sender.reached_only_inside(url)
 
 
-def _named_local(url: str) -> bool:
+def names_local_host(url: str) -> bool:
     """Whether the URL itself names a local host: an inside IP literal or `localhost`."""
     host = urlsplit(url).hostname
     if not host:
@@ -485,6 +553,7 @@ def _send(  # noqa: PLR0913 — the `Sender` keywords and the peer recorder
     alongside: str | None,
     discovery: DiscoveryScope | None,
     record: Callable[[str, _Address | None], None] | None,
+    follow_redirects: bool = True,
 ) -> RawReply:
     try:
         scheme = urlsplit(url).scheme
@@ -494,7 +563,7 @@ def _send(  # noqa: PLR0913 — the `Sender` keywords and the peer recorder
         raise McpError("the MCP URL needs an http or https scheme")
     request = Request(url, data=body, headers=dict(headers or {}), method=method)  # noqa: S310
     route = _Route(request, alongside=alongside, discovery=discovery, record=record)
-    opener = build_opener(*route.handlers())
+    opener = build_opener(*route.handlers(follow_redirects=follow_redirects))
     try:
         with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
             return RawReply(
@@ -503,15 +572,7 @@ def _send(  # noqa: PLR0913 — the `Sender` keywords and the peer recorder
                 body=response.read(MAX_RESPONSE_BYTES + 1),
             )
     except HTTPError as error:
-        # An error status is an answer. Reading the body may fail on a server that
-        # sent headers and hung up; an empty body still leaves the status usable.
-        try:
-            payload = error.read(MAX_RESPONSE_BYTES + 1)
-        except OSError:  # pragma: no cover — depends on the peer hanging up mid-body
-            payload = b""
-        finally:
-            close_http_error(error)
-        return RawReply(status=error.code, headers=dict(error.headers.items()), body=payload)
+        return _error_reply(error, unread=route.was_left_unread(error))
     except (URLError, OSError) as exc:
         raise McpError(f"could not reach {display_url(url)}: {exc}") from exc
     except (InvalidURL, ValueError) as exc:
@@ -523,6 +584,42 @@ def _send(  # noqa: PLR0913 — the `Sender` keywords and the peer recorder
         raise McpError(
             f"{display_url(url)} sent a reply that could not be read ({type(exc).__name__})"
         ) from exc
+
+
+def _error_reply(error: HTTPError, *, unread: bool = False) -> RawReply:
+    """Keep an error status as the answer it is, marking a body the connection lost or cut.
+
+    `unread` is a redirect whose body the guard closed before urllib gave up on the chain.
+    """
+    headers = dict(error.headers.items())
+    if unread:
+        close_http_error(error)
+        return RawReply(status=error.code, headers=headers, body=b"", read_failed=True)
+    body: bytes | None
+    try:
+        body = error.read(MAX_RESPONSE_BYTES + 1)
+    except (OSError, HTTPException):
+        body = None
+    finally:
+        close_http_error(error)
+    if body is None or _cut_short(body, error.headers.get("Content-Length")):
+        # The status still answers; the flag keeps a lost body from reading as an empty one.
+        return RawReply(status=error.code, headers=headers, body=b"", read_failed=True)
+    return RawReply(status=error.code, headers=headers, body=body)
+
+
+def _cut_short(body: bytes, declared: str | None) -> bool:
+    """Whether a body ended before its declared length, short of the response ceiling.
+
+    A bounded read returns what arrived when the connection closes early, without raising.
+    """
+    if declared is None:
+        return False
+    try:
+        length = int(declared)
+    except ValueError:
+        return False
+    return len(body) < min(length, MAX_RESPONSE_BYTES + 1)
 
 
 class _Route:
@@ -538,15 +635,25 @@ class _Route:
     ) -> None:
         self._first = first
         self._discovery = discovery
-        self._named_local = _named_local(alongside if alongside is not None else first.full_url)
+        self._named_local = names_local_host(alongside if alongside is not None else first.full_url)
         self._reads_peer = alongside is None
         self._record = record
         self._peer: _Address | None = None
+        self._unread: list[IO[bytes]] = []
         self.proxies: dict[str, str] = getproxies()
 
-    def handlers(self) -> tuple[BaseHandler, ...]:
+    def left_unread(self, response: IO[bytes]) -> None:
+        """Note a redirect response closed before its body was read."""
+        self._unread.append(response)
+
+    def was_left_unread(self, error: HTTPError) -> bool:
+        """Whether `error` carries a response this route closed unread."""
+        return any(error.fp is response for response in self._unread)
+
+    def handlers(self, *, follow_redirects: bool = True) -> tuple[BaseHandler, ...]:
         """Build the handlers that carry this request: proxy, redirect guard, connections."""
-        return (_FirstHopProxy(self), _GuardedRedirect(self), _HopHTTP(self), _HopHTTPS(self))
+        redirects = _GuardedRedirect(self) if follow_redirects else _HeldRedirect()
+        return (_FirstHopProxy(self), redirects, _HopHTTP(self), _HopHTTPS(self))
 
     def pinned(self, request: Request) -> bool:
         """Whether this hop may connect only to an address the guard accepted.

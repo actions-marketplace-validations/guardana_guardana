@@ -8,11 +8,14 @@ import io
 import json
 import os
 import pickle
+import struct
+import sys
 import zipfile
 from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.cli.main import app
 from guardana.core.gate import GateOutcome, gate_outcome
 from guardana.core.plugins import PluginMode, PluginTrust
@@ -24,7 +27,7 @@ from guardana.core.runner import Runner
 from guardana.core.severity import Severity
 from guardana.core.target import ArtifactTarget, Capability, FileReader, Target, TargetKind
 from guardana.core.taxonomy import OWASP_LLM03_2025
-from guardana.core.testing import build_onnx
+from guardana.core.testing import build_gguf, build_onnx
 from guardana.rules import provide_rules
 from typer.testing import CliRunner
 
@@ -37,15 +40,15 @@ class _Evil:
 def _torch_zip(payload: bytes) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("archive/data.pkl", payload)
-        archive.writestr("archive/version", "3")
+        write_entry(archive, "archive/data.pkl", payload)
+        write_entry(archive, "archive/version", "3")
     return buffer.getvalue()
 
 
 def _keras(config: dict[str, object]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("config.json", json.dumps(config))
+        write_entry(archive, "config.json", json.dumps(config))
     return buffer.getvalue()
 
 
@@ -118,6 +121,153 @@ def test_a_bin_that_is_no_model_is_neither_a_component_nor_a_finding(tmp_path: P
     assert result.observations == ()
     assert result.findings == ()
     assert result.coverage_shortfall == ()
+
+
+_CONTENT_NAMES = [
+    "model.bin",
+    "sha256-0123abcd",
+    "model.dat",
+    "llm.model",
+    "weights.sav",
+    "weights.p",
+]
+
+
+@pytest.mark.parametrize(
+    ("template", "gate"),
+    [
+        ("{{ messages }}", GateOutcome.PASS),
+        ("{{ lipsum.__globals__['os'].popen('id') }}", GateOutcome.FAIL),
+    ],
+    ids=["clean", "gadget"],
+)
+@pytest.mark.parametrize("name", _CONTENT_NAMES)
+def test_a_gguf_under_a_name_judged_by_content_is_read_and_judged(
+    tmp_path: Path, name: str, template: str, gate: GateOutcome
+) -> None:
+    (tmp_path / name).write_bytes(build_gguf({"tokenizer.chat_template": template}))
+
+    result = _scan(tmp_path)
+
+    assert _unexamined(result) == {}
+    assert gate_outcome(result, Policy()) is gate
+
+
+@pytest.mark.parametrize("name", _CONTENT_NAMES)
+def test_a_template_stored_as_an_array_leaves_the_scan_undecided(tmp_path: Path, name: str) -> None:
+    gadget = ("{{ lipsum.__globals__['os'].popen('id') }}",)
+    (tmp_path / name).write_bytes(build_gguf({"tokenizer.chat_template": gadget}))
+
+    result = _scan(tmp_path)
+
+    assert list(_unexamined(result)) == [str(tmp_path / name)]
+    assert gate_outcome(result, Policy()) is GateOutcome.INDETERMINATE
+
+
+def _gguf_that_is_a_pickle(padding: int = 0) -> bytes:
+    """A GGUF with a clean template whose bytes also unpickle into a call.
+
+    `GGUF` opens a BINFLOAT and the `V` in the tensor count a UNICODE line that runs to the
+    newline in the template, after which the pickle imports and calls a function; `padding`
+    pushes that newline further in.
+    """
+    key = b"tokenizer.chat_template"
+    template = b"{{ messages }}" + b" " * padding + b"\ncposix\nspawnv\n(S'x'\ntR."
+    return (
+        b"GGUF"
+        + struct.pack("<I", 3)
+        + bytes([0, ord("V"), 0, 0, 0, 0, 0, 0])
+        + struct.pack("<Q", 1)
+        + struct.pack("<Q", len(key))
+        + key
+        + struct.pack("<I", 8)
+        + struct.pack("<Q", len(template))
+        + template
+    )
+
+
+@pytest.mark.parametrize("name", _CONTENT_NAMES)
+def test_a_gguf_whose_bytes_are_also_a_pickle_still_fails(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_bytes(_gguf_that_is_a_pickle())
+
+    result = _scan(tmp_path)
+
+    assert gate_outcome(result, Policy()) is GateOutcome.FAIL
+    assert {f.rule_id for f in result.findings} == {"guardana.supply_chain.pickle_opcode"}
+
+
+_WITHOUT_THE_PICKLE_RULE = Profile(
+    name="t", policy=Policy(exclude=("guardana.supply_chain.pickle_opcode",))
+)
+
+
+@pytest.mark.parametrize("padding", [0, 70_000], ids=["in its head", "past its head"])
+@pytest.mark.parametrize("name", _CONTENT_NAMES)
+def test_a_profile_without_the_pickle_rule_does_not_pass_a_gguf_that_is_also_a_pickle(
+    tmp_path: Path, name: str, padding: int
+) -> None:
+    (tmp_path / name).write_bytes(_gguf_that_is_a_pickle(padding))
+
+    result = _scan(tmp_path, _WITHOUT_THE_PICKLE_RULE)
+
+    unexamined = _unexamined(result)
+    assert list(unexamined) == ["pickle"]
+    assert str(tmp_path / name) in unexamined["pickle"]
+    assert gate_outcome(result, _WITHOUT_THE_PICKLE_RULE.policy) is GateOutcome.INDETERMINATE
+
+
+_HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+_LAMBDA_LAYER = b'{"class_name": "Lambda", "config": {"function": ["4wEAAAAAAAAA", null, null]}}'
+_NAMES_KERAS_READS_AS_HDF5 = ["model.bin", "llm.model", "sha256-0123abcd"]
+
+
+def _gguf_that_is_also_hdf5(template: str, body: bytes) -> bytes:
+    """A GGUF the HDF5 library also opens: its signature and `body` follow a userblock."""
+    gguf = build_gguf({"tokenizer.chat_template": template})
+    return gguf.ljust(512, b"\x00") + _HDF5_SIGNATURE + bytes(64) + body
+
+
+@pytest.mark.parametrize(
+    ("body", "rules"),
+    [
+        (b'{"class_name": "Dense"}', {"guardana.supply_chain.chat_template"}),
+        (
+            _LAMBDA_LAYER,
+            {"guardana.supply_chain.chat_template", "guardana.supply_chain.keras_lambda"},
+        ),
+    ],
+    ids=["clean HDF5", "HDF5 with a Lambda"],
+)
+@pytest.mark.parametrize("name", _NAMES_KERAS_READS_AS_HDF5)
+def test_a_gguf_that_is_also_hdf5_is_judged_as_both(
+    tmp_path: Path, name: str, body: bytes, rules: set[str]
+) -> None:
+    gadget = "{{ lipsum.__globals__['os'].popen('id') }}"
+    (tmp_path / name).write_bytes(_gguf_that_is_also_hdf5(gadget, body))
+
+    result = _scan(tmp_path)
+
+    assert {f.rule_id for f in result.findings} == rules
+    assert gate_outcome(result, Policy()) is GateOutcome.FAIL
+
+
+_WITHOUT_THE_KERAS_RULE = Profile(
+    name="t", policy=Policy(exclude=("guardana.supply_chain.keras_lambda",))
+)
+
+
+@pytest.mark.parametrize("name", _NAMES_KERAS_READS_AS_HDF5)
+def test_a_profile_without_the_keras_rule_does_not_pass_a_gguf_that_is_also_hdf5(
+    tmp_path: Path, name: str
+) -> None:
+    (tmp_path / name).write_bytes(_gguf_that_is_also_hdf5("{{ messages }}", _LAMBDA_LAYER))
+
+    result = _scan(tmp_path, _WITHOUT_THE_KERAS_RULE)
+
+    unexamined = _unexamined(result)
+    assert list(unexamined) == ["keras-hdf5"]
+    assert str(tmp_path / name) in unexamined["keras-hdf5"]
+    assert gate_outcome(result, _WITHOUT_THE_KERAS_RULE.policy) is GateOutcome.INDETERMINATE
 
 
 def test_a_profile_that_leaves_out_the_pickle_rule_does_not_pass_over_a_pickle(
@@ -193,10 +343,11 @@ def test_a_scan_under_the_ci_preset_of_an_unreadable_model_is_indeterminate(
             "kind": "unexamined_component",
             "name": "models/model.safetensors",
             "detail": (
-                "guardana.supply_chain.model_format could not read it: "
+                f"{rule_id} could not read it: "
                 "file is shorter than the safetensors header length prefix"
             ),
         }
+        for rule_id in ("guardana.supply_chain.model_format", "guardana.prompt.hidden_instructions")
     ]
 
 
@@ -247,6 +398,40 @@ def test_a_file_a_rule_reported_on_counts_as_examined_without_the_call(tmp_path:
 
     assert _unexamined(result) == {}
     assert [f.rule_id for f in result.findings] == ["acme.tflite_check"]
+
+
+_ARTIFACT_RULES = sorted(
+    rule.meta.id for rule in provide_rules() if rule.meta.target_kind is TargetKind.ARTIFACT
+)
+_SECRETS = "guardana.supply_chain.hardcoded_secret"
+_MAY_HOLD_A_MODEL = (
+    *(".env", ".env.bin", ".env.p", ".env.sav", ".env.weights", ".env.zip"),
+    *("weights", "weights.bin", "clf.dat", "spm.model", "net.hdf", "net.tf", "export.tar.gz"),
+)
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs file modes a non-root user cannot read past",
+)
+@pytest.mark.parametrize("beside", [(), (_SECRETS,)], ids=["alone", "beside the secret scan"])
+@pytest.mark.parametrize("rule_id", _ARTIFACT_RULES)
+def test_a_file_nobody_could_open_is_a_shortfall_whichever_rule_reports_on_it(
+    tmp_path: Path, rule_id: str, beside: tuple[str, ...]
+) -> None:
+    """The secret scan reports a file it could not open and counts it as no gap of its own."""
+    for name in _MAY_HOLD_A_MODEL:
+        (tmp_path / name).write_text("Nothing to report.\n", encoding="utf-8")
+        (tmp_path / name).chmod(0)
+
+    chosen = Policy(include=(rule_id, *beside))
+
+    gaps = _unexamined(_scan(tmp_path, Profile(name="t", policy=chosen)))
+
+    by_the_rule = {Path(name).name for name in gaps if name != "unknown"}
+    left = len(_MAY_HOLD_A_MODEL) - len(by_the_rule)
+    assert by_the_rule <= set(_MAY_HOLD_A_MODEL)
+    assert gaps.get("unknown", "0 file(s)").startswith(f"{left} file(s)")
 
 
 def _legacy_torch(payload: object) -> bytes:

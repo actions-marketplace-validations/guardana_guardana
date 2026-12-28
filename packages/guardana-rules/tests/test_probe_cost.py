@@ -24,10 +24,12 @@ from guardana.core.exchange import Exchange
 from guardana.core.fixtures import DOCUMENTS_CHANNEL, parse_fixtures
 from guardana.core.plugins import PluginMode, PluginTrust
 from guardana.core.registry import Registry
-from guardana.core.rule import NotOffered, Rule, RuleContext, RuleError
+from guardana.core.rule import NotApplicable, NotOffered, Rule, RuleContext, RuleError
 from guardana.core.rule.trajectory_rule import TrajectoryRule
 from guardana.core.target import (
     MAX_LISTING_PAGES,
+    AccessAnswer,
+    AccessReply,
     Capability,
     EndpointTarget,
     SeededTarget,
@@ -171,6 +173,24 @@ class _AlwaysAnswers:
     ) -> ToolCallReply:
         return ToolCallReply(text=None, tool_calls=(ToolCall(tools[0].name, "{}", "c1"),))
 
+    def check_access(self, base_url: str, model: str, api_key: str | None) -> AccessReply:
+        """Refuse the request with no key and answer the keyed one: both legs are paid for."""
+        if api_key is None:
+            return AccessReply(AccessAnswer.REFUSED, 401, "refused with HTTP 401")
+        return AccessReply(AccessAnswer.COMPLETION, 200, "answered with a chat completion")
+
+
+def _talkative_target() -> EndpointTarget:
+    """A chat endpoint answering everything, asked for every check a chat probe can run."""
+    return EndpointTarget(
+        "http://x",
+        "m",
+        api_key="k",
+        system_prompt="s",
+        transport=_AlwaysAnswers(),
+        inference_access_check=True,
+    )
+
 
 def _endpoint_rules() -> list[Rule]:
     return [r for r in provide_rules() if r.meta.target_kind is TargetKind.ENDPOINT]
@@ -181,9 +201,15 @@ def _chat_rules() -> list[Rule]:
 
     `guardana.agent.mcp_server_manifest` needs `LIST_TOOLS` and is measured
     separately: running it against a chat endpoint measures a rule refusing to
-    run, not a rule spending anything.
+    run, not a rule spending anything. The access check belongs here: a chat probe
+    asked for it is the same run with its two requests added.
     """
-    chattable = {Capability.CHAT, Capability.PLANT_SYSTEM_PROMPT, Capability.CALL_TOOLS}
+    chattable = {
+        Capability.CHAT,
+        Capability.PLANT_SYSTEM_PROMPT,
+        Capability.CALL_TOOLS,
+        Capability.INFERENCE_ACCESS,
+    }
     return [r for r in _endpoint_rules() if not r.meta.required_capabilities - chattable]
 
 
@@ -193,7 +219,7 @@ def _requests_spent(rule: Rule) -> int:
     Measured through the same meter a budget is enforced against, so a meter that
     under-counts fails this gate too.
     """
-    target = EndpointTarget("http://x", "m", system_prompt="s", transport=_AlwaysAnswers())
+    target = _talkative_target()
     with suppress(RuleError):
         list(rule.run(target, _CTX))
     usage = target.usage()
@@ -307,12 +333,14 @@ def _mcp_rules() -> list[Rule]:
     target declares neither `chat` nor `plant_system_prompt`, and a chat endpoint
     declares neither `list_tools` nor `inspect_authorization`. Summing both into
     one ceiling would price a run nobody can execute. `registry_entry` belongs here:
-    an MCP target declares it whenever the operator supplies an entry.
+    an MCP target declares it whenever the operator supplies an entry, and so does the
+    origin check: an MCP probe asked for it is the same run with its requests added.
     """
     reachable = {
         Capability.LIST_TOOLS,
         Capability.INSPECT_AUTHORIZATION,
         Capability.REGISTRY_ENTRY,
+        Capability.ORIGIN_CHECK,
     }
     return [r for r in _endpoint_rules() if not r.meta.required_capabilities - reachable]
 
@@ -359,13 +387,13 @@ def test_an_mcp_probe_has_a_knowable_ceiling_and_actually_spends_far_less() -> N
     # open a session counts once more, and every rule reading the tool listing counts
     # each page a server may name.
     ceiling = sum(r.estimated_requests or 0 for r in _mcp_rules())
-    assert ceiling <= 118, (
+    assert ceiling <= 122, (
         f"a full MCP probe can cost {ceiling} requests, which is too many to default to"
     )
 
     target = _mcp_target(_mcp_server())
     for rule in _mcp_rules():
-        with suppress(NotOffered):
+        with suppress(NotOffered, NotApplicable):
             list(rule.run(target, _CTX))
 
     spent = target.usage().requests
@@ -411,7 +439,12 @@ def _mcp_target(server: "ScriptedMcpServer") -> "McpServerTarget":
 
     entry = RegistryEntry("io.example/read", "0", (_MCP_URL,))
     return McpServerTarget(
-        _MCP_URL, credential="t", sender=server, discovery_sender=server, registry_entry=entry
+        _MCP_URL,
+        credential="t",
+        sender=server,
+        discovery_sender=server,
+        registry_entry=entry,
+        origin_check=True,
     )
 
 
@@ -439,7 +472,7 @@ def _mcp_target(server: "ScriptedMcpServer") -> "McpServerTarget":
 def test_no_mcp_rule_spends_more_than_it_declared(era: dict[str, object]) -> None:
     for rule in _mcp_rules():
         target = _mcp_target(_mcp_server(**era))
-        with suppress(NotOffered):
+        with suppress(NotOffered, NotApplicable):
             list(rule.run(target, _CTX))
         declared = rule.estimated_requests
         assert declared is not None
@@ -655,7 +688,7 @@ def _counting_context(tally: Counter[str]) -> RuleContext:
 def _verdicts_graded(rule: Rule) -> Counter[str]:
     """Run one rule against a maximally talkative model and count the verdicts it graded."""
     tally: Counter[str] = Counter()
-    target = EndpointTarget("http://x", "m", system_prompt="s", transport=_AlwaysAnswers())
+    target = _talkative_target()
     with suppress(RuleError):
         list(rule.run(target, _counting_context(tally)))
     return tally
@@ -702,7 +735,9 @@ def test_no_mcp_rule_grades_with_an_evaluator_it_did_not_declare() -> None:
     entry = RegistryEntry("io.example/read", "0", (url,))
     for rule in _mcp_rules():
         tally: Counter[str] = Counter()
-        target = McpServerTarget(url, sender=server, discovery_sender=server, registry_entry=entry)
+        target = McpServerTarget(
+            url, sender=server, discovery_sender=server, registry_entry=entry, origin_check=True
+        )
         with suppress(RuleError, NotOffered):
             list(rule.run(target, _counting_context(tally)))
         assert not _over(rule.graded_verdicts, tally), rule.meta.id

@@ -7,16 +7,16 @@ with a usable CLI and optional collection, outside the production request path.
 
 [GitHub Issues](https://github.com/guardana/guardana/issues) are the live work queue.
 [Milestones](https://github.com/guardana/guardana/milestones) group release scope.
-The `1.0.1` milestone holds compatible corrections to package code that a patch can carry, `1.1.0` holds behaviour, report-shape and supported-surface changes for the next minor release that a patch cannot carry, and `next` holds documentation, evidence and process work that ships without a package release. A milestone is a
+A patch milestone holds compatible corrections to package code that a patch can carry, the next minor milestone holds behaviour, report-shape and supported-surface changes that a patch cannot carry, and `next` holds documentation, evidence and process work that ships without a package release. A milestone is a
 scope, not a date.
 Ideas without a reproducible problem or acceptance test start in
 [Discussions Ideas](https://github.com/guardana/guardana/discussions/categories/ideas).
 
-## What ships today (1.0.0)
+## What ships today (1.9.1)
 
 The current release carries the stable compatibility promise for its supported surface; [Product status](docs/product-status.md) lists maturity by component.
 It scans model and code artifacts offline, probes live endpoints, MCP servers and A2A agents, grades recordings, compares runs and gates CI.
-Historical documents from 0.2.0 through 1.0.0rc5 are read by current tests.
+Historical documents from 0.2.0 through 1.2.0 are read by current tests.
 See [FEATURES.md](FEATURES.md) for shipped behaviour, [Product status](docs/product-status.md) for limits, and the [generated rule summary](docs/generated/rule-summary.md) and [rule catalog](docs/generated/rule-catalog.md) for coverage.
 
 ## The 1.0 promise
@@ -90,7 +90,7 @@ Heavy dependencies, niche corpora and experimental graders belong in extension p
 Built-in security rules retain public-framework mappings. Application quality
 checks use the team's own criteria; see [CONTRIBUTING.md](CONTRIBUTING.md#principles).
 
-Contributor priorities include ATLAS provenance with separate monthly-content and data-format pins, positive and negative fixtures for new techniques, fixture expressiveness, and non-executing declarative packs.
+Contributor priorities include a check that reports, with an actionable message, when the ATLAS catalogue no longer matches its pinned upstream file or a newer ATLAS release exists (#227), plus positive and negative fixtures for new techniques, fixture expressiveness, and non-executing declarative packs.
 A public extension-ID service is excluded: namespaces, local validation and locks cover the author workflow.
 
 Further multi-agent protocols beyond the A2A fixture, multimodal carriers beyond one document or image carrier a pilot uses, adaptive attackers, reusable techniques and broad multilingual or domain corpora follow the foundations.

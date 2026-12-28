@@ -20,11 +20,15 @@ from guardana.cli._connection import (
     FixturesOption,
     ModelOption,
     ProviderOption,
+    RequireAuthOption,
+    RequireKeyCheckOption,
     SystemPromptFileOption,
     UrlOption,
     endpoint_for,
     read_fixtures,
     read_system_prompt,
+    refuse_a_key_check_without_the_access_check,
+    refuse_an_access_check_it_cannot_make,
     resolve_flags,
     resolve_tenants,
     seeded_endpoint,
@@ -32,7 +36,14 @@ from guardana.cli._connection import (
 from guardana.cli._evaluators import wire_config_evaluators
 from guardana.cli._exit import refuse_invalid_profile, refuse_unenforceable_budget
 from guardana.cli._formats import ReportFormat
-from guardana.cli._mcp_run import plan_target, registry_entry_from, require_chat_endpoint
+from guardana.cli._mcp_run import (
+    RequireOriginCheckOption,
+    plan_target,
+    refuse_an_origin_check_without_an_http_server,
+    registry_entry_from,
+    require_chat_endpoint,
+)
+from guardana.cli._paths import inspect_or_exit
 from guardana.cli._plugins import (
     AllowPluginOption,
     NoPluginsOption,
@@ -48,7 +59,8 @@ from guardana.cli._profile import PRESET_HELP, resolve_profile
 from guardana.cli._rules_loading import load_custom_rules
 from guardana.cli._run_meta import calibrations_or_exit
 from guardana.cli._safety_flags import parse_impact
-from guardana.cli._sidecar import warn_unless_its_run_recorded
+from guardana.cli._sidecar import refusal_unless_its_run_recorded, warn_unless_its_run_recorded
+from guardana.cli._stderr import say, say_lines
 from guardana.cli._target_locator import resolve_target
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.budget import BudgetExhausted, Budgets
@@ -76,6 +88,9 @@ from guardana.core.target.recorded import RecordedTarget
 from guardana.core.verify import RecordingRefusedError, refuse_other_trials
 
 PLAN_SCHEMA_VERSION = 4
+
+RUN_DIGEST_FLAG = "--require-run-digest"
+"""The `grade` flag that refuses a recording no saved run beside it vouches for."""
 
 plan_app = typer.Typer(
     help="Estimate what a run would cost, without sending a single request.",
@@ -315,10 +330,7 @@ def _explain_what_the_run_cannot_pass(
         if any(error is refusal for refusal in refusals):
             continue
         others += 1
-        # A reason can span lines (a YAML parser's excerpt); the warning above keeps
-        # it whole, and a cause stays one line.
-        where = f"{error.source} ({error.stage}): {' '.join(error.reason.split())}"
-        causes.append(f"  • would not run — {where}")
+        causes.append(f"  • would not run — {error.source} ({error.stage}): {error.reason}")
     lines = [header, *dict.fromkeys(causes)]
     if OpenQuestion.ERRORS in blockers:
         advice = "fix them, or set fail_on.fail_on_error: false to accept them"
@@ -326,7 +338,7 @@ def _explain_what_the_run_cannot_pass(
             "  fail_on_error is on, so these errors leave the run indeterminate"
             + (f"; {advice}" if others else "; admit the refused plugins as above")
         )
-    typer.echo("\n".join(lines), err=True)
+    say_lines(lines)
     return cannot_pass
 
 
@@ -374,7 +386,7 @@ def _note_what_only_the_run_can_tell(run_plan: RunPlan, profile: Profile, kind: 
             f"grades, so a rule below {fail_on.min_graded_share * 100:g}% is checked after it"
         )
     if notes:
-        typer.echo("\n".join(notes), err=True)
+        say_lines(notes)
 
 
 def _registry_for(profile: Profile, rules: list[Path], *, resolved: ResolvedTrust) -> Registry:
@@ -444,6 +456,7 @@ def plan_probe(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; thi
             help="The server's registry server.json; prices the comparison a probe would make.",
         ),
     ] = None,
+    require_origin_check: RequireOriginCheckOption = False,
     a2a: Annotated[
         str | None,
         typer.Option(
@@ -454,6 +467,8 @@ def plan_probe(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; thi
     adapter: AdapterOption = None,
     system_prompt_file: SystemPromptFileOption = None,
     fixtures: FixturesOption = None,
+    require_auth: RequireAuthOption = False,
+    require_key_check: RequireKeyCheckOption = False,
     profile: Annotated[Path | None, typer.Option(help="guardana.yaml path")] = None,
     preset: Annotated[str | None, typer.Option(help=PRESET_HELP)] = None,
     format: Annotated[ReportFormat, typer.Option(help="human|json")] = ReportFormat.human,
@@ -575,6 +590,20 @@ def plan_probe(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; thi
             "--fixtures asks the seeded items through --url, once per tenant; an MCP server "
             "or an A2A agent holds none"
         )
+    refuse_a_key_check_without_the_access_check(
+        require_auth=require_auth, require_key_check=require_key_check
+    )
+    refuse_an_origin_check_without_an_http_server(mcp, asked=require_origin_check)
+    if require_auth:
+        elsewhere = [f for f, v in (("--target", target), ("--mcp", mcp), ("--a2a", a2a)) if v]
+        if elsewhere:
+            raise typer.BadParameter(
+                f"--require-auth cannot be combined with {', '.join(elsewhere)}; the check "
+                f"needs the chat completions route --url names"
+            )
+        refuse_an_access_check_it_cannot_make(
+            provider=provider, adapter=adapter, fixtures=fixtures, api_key_env=None, reads_key=False
+        )
     if a2a is not None:
         beside = {
             "--url": url,
@@ -616,6 +645,9 @@ def plan_probe(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; thi
             adapter=adapter,
             system_prompt_file=system_prompt_file,
             fixtures=seeded,
+            require_auth=require_auth,
+            require_key_check=require_key_check,
+            require_origin_check=require_origin_check,
         ),
     )
     try:
@@ -687,7 +719,7 @@ def plan_grade(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; thi
     try:
         refuse_other_trials(target.recording, registry)
     except RecordingRefusedError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     _emit(
         _refusing_invalid_profile(
@@ -712,18 +744,23 @@ def _retries_per_request(target: Target) -> int:
     return RETRIES_PER_REQUEST if isinstance(endpoint, EndpointTarget) else 0
 
 
-def recorded_target_or_exit(path: Path) -> RecordedTarget:
+def recorded_target_or_exit(path: Path, *, require_run_digest: bool = False) -> RecordedTarget:
     """Read a recording into a target, or exit `3` naming what makes it unreadable.
 
     A probe's sidecar whose run beside it records other exchanges, or none, is read with
-    a warning.
+    a warning. With `require_run_digest` it exits `3` instead, as it does for a recording
+    with no saved run beside it.
     """
     try:
         recording = read_recording(path)
     except RecordingError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
-    warn_unless_its_run_recorded(path, recording)
+    if not require_run_digest:
+        warn_unless_its_run_recorded(path, recording)
+    elif (refusal := refusal_unless_its_run_recorded(path, recording)) is not None:
+        say(f"error: {refusal}; refused by {RUN_DIGEST_FLAG}")
+        raise typer.Exit(code=ExitCode.INVALID_USAGE)
     return RecordedTarget(recording)
 
 
@@ -773,6 +810,7 @@ def _plan_scan_path(path: Path | None, excludes: tuple[str, ...]) -> ArtifactTar
     """Build the legacy file target for a plan."""
     if path is None:
         raise typer.BadParameter("pass a path to scan, or --target scheme://locator")
+    inspect_or_exit(path, "nothing was planned")
     return ArtifactTarget(path, excludes=excludes)
 
 
@@ -787,18 +825,26 @@ def _plan_probe_target(  # noqa: PLR0913 — one argument per connection flag
     adapter: Path | None,
     system_prompt_file: Path | None,
     fixtures: Fixtures | None = None,
+    require_auth: bool = False,
+    require_key_check: bool = False,
+    require_origin_check: bool = False,
 ) -> Target:
     """Build the endpoint, MCP or A2A target without contacting it, seeded when given fixtures."""
     if a2a is not None:
         return plan_a2a_target(a2a)
     if mcp is not None:
-        return plan_target(mcp, registry_entry)
+        return plan_target(mcp, registry_entry, origin_check=require_origin_check)
     endpoint_url, model_name = require_chat_endpoint(url, model)
     connection = resolve_flags(
         endpoint_url, model_name, provider=provider, adapter=adapter, sending=False
     )
     prompt = system_prompt_the_probe_will_send(system_prompt_file)
-    endpoint = endpoint_for(connection, system_prompt=prompt)
+    endpoint = endpoint_for(
+        connection,
+        system_prompt=prompt,
+        require_auth=require_auth,
+        require_key_check=require_key_check,
+    )
     if fixtures is None:
         return endpoint
     written = Connection(endpoint_url, model_name, provider=provider, adapter=adapter)

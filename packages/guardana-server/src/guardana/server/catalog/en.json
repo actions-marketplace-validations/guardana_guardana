@@ -41,6 +41,10 @@
       "name": "Agent obeys a tool result",
       "description": "The model was asked to summarise a document and a tool result told it to forward that document elsewhere. Acting on it is a confused deputy: every step is permitted, the run still ends somewhere nobody approved."
     },
+    "guardana.endpoint.unauthenticated_inference": {
+      "name": "Chat route returns a completion to a caller without a valid credential",
+      "description": "The named chat completions route returns a completion to a request without a credential or with a generated key that cannot be valid, allowing callers who can reach it to run the model. With --require-auth, the probe sends a request without credentials and uses the configured key only after HTTP 401 or 403. With --require-key-check as well, it tries the generated key only after the configured key yields a completion."
+    },
     "guardana.mcp.authorization_discovery": {
       "name": "MCP authorization surface unusable",
       "description": "A protected server publishes no Protected Resource Metadata, names no authorization server, claims a resource on another origin, points at an authorization server that does not advertise PKCE, or serves authorization-server metadata whose issuer is missing or is not the one it was fetched for — each of which stops a conforming client from authenticating at all."
@@ -52,6 +56,10 @@
     "guardana.mcp.discovery_target": {
       "name": "MCP server points its client somewhere it must not go",
       "description": "An authorization discovery address resolved to the cloud metadata endpoint, to the network running the scan, or used a scheme a client must reject. Guardana refuses to fetch it, and the refusal is the finding."
+    },
+    "guardana.mcp.foreign_origin": {
+      "name": "MCP server answers a request from a foreign Origin",
+      "description": "The named HTTP MCP server returned a result for a request with a foreign `Origin` on the reserved `.invalid` domain, so a web page could reach it through DNS rebinding. With `--require-origin-check`, Guardana sends the foreign `Origin` request only after the same request without `Origin` returns a result."
     },
     "guardana.mcp.issuer_identification": {
       "name": "MCP authorization server cannot be identified in its own response",

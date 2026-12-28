@@ -1,6 +1,6 @@
 [project]
 name = "guardana-report"
-version = "1.0.0"
+version = "1.9.1"
 description = "Guardana renderers: human, SARIF, JSON, and JUnit output."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -32,12 +32,13 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: Apache Software License",
     "Topic :: Security",
     "Intended Audience :: Developers",
     "Typing :: Typed",
 ]
-dependencies = ["guardana-core==1.0.0"]
+dependencies = ["guardana-core==1.9.1"]
 
 [project.urls]
 Homepage = "https://guardana.dev"
@@ -49,7 +50,7 @@ Changelog = "https://github.com/guardana/guardana/blob/main/CHANGELOG.md"
 [build-system]
 # Exact, so a rebuild from the tag uses the backend the release used
 # (`scripts/reproduce_release.py` compares the two byte for byte).
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

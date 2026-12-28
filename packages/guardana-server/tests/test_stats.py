@@ -1,3 +1,4 @@
+import pytest
 from guardana.server.envelope import (
     EvidenceIn,
     FindingIn,
@@ -6,7 +7,7 @@ from guardana.server.envelope import (
     Submission,
     SummaryIn,
 )
-from guardana.server.stats import compute_stats
+from guardana.server.stats import compute_stats, with_sources_outside
 from guardana.server.store import StoredSubmission
 
 
@@ -136,6 +137,46 @@ def test_a_window_that_holds_everything_says_it_is_complete() -> None:
     assert compute_stats([]).window.complete is True
 
 
+def test_a_source_with_only_older_submissions_is_named_outside_the_window() -> None:
+    records = [
+        _rec(1.0, _sub("retired", [("guardana.x", "CRITICAL")])),
+        _rec(2.0, _sub("app", [])),
+        _rec(3.0, _sub("app", [])),
+    ]
+
+    stats = with_sources_outside(compute_stats(records, window=2), ["app", "retired"], limit=10)
+
+    assert [source.source for source in stats.by_source] == ["app"]
+    assert stats.window.sources_outside == ["retired"]
+    assert stats.window.sources_outside_complete is True
+
+
+def test_a_window_that_holds_everything_names_no_source_outside_it() -> None:
+    """A name listed just before a deletion took its last submission is not held."""
+    stats = compute_stats([_rec(1.0, _sub("app", []))], window=2)
+
+    window = with_sources_outside(stats, ["app", "deleted"], limit=10).window
+
+    assert (window.sources_outside, window.sources_outside_complete) == ([], True)
+
+
+def test_a_listing_cut_at_its_limit_says_sources_may_be_missing() -> None:
+    records = [_rec(float(t), _sub(name, [])) for t, name in enumerate("abcz")]
+
+    stats = with_sources_outside(compute_stats(records, window=1), ["a", "b", "c"], limit=2)
+
+    assert stats.window.sources_outside == ["a", "b"]
+    assert stats.window.sources_outside_complete is False
+
+
+def test_an_incomplete_window_checked_against_no_listing_is_never_complete() -> None:
+    records = [_rec(1.0, _sub("old", [])), _rec(2.0, _sub("app", []))]
+
+    window = compute_stats(records, window=1).window
+
+    assert (window.sources_outside, window.sources_outside_complete) == ([], False)
+
+
 def _ran(source: str, skipped: list[str | SkippedIn], gate: str | None) -> Submission:
     """A run with no findings, the given skips and the given recorded gate."""
     return Submission(
@@ -172,6 +213,35 @@ def test_a_skip_that_names_no_reason_counts_as_a_coverage_gap() -> None:
     stats = compute_stats([_rec(1.0, _ran("a", ["guardana.agent.tool_use"], "pass"))])
 
     assert stats.totals.skipped == 1
+
+
+@pytest.mark.parametrize(
+    ("version", "summary"),
+    [(7, None), (7, SummaryIn()), (8, SummaryIn(rules_run=0, rules_executed=[], rules_skipped=[]))],
+    ids=["no summary", "an empty summary", "a run of no rules"],
+)
+def test_a_run_that_named_no_rule_is_counted_apart_from_one_that_skipped_none(
+    version: int, summary: SummaryIn | None
+) -> None:
+    silent = Submission(source="old", schema_version=version, summary=summary)
+    records = [_rec(1.0, silent), _rec(2.0, _ran("new", [_MISSING], "pass"))]
+
+    stats = compute_stats(records)
+
+    assert (stats.totals.skipped, stats.totals.coverage_not_recorded) == (1, 1)
+    rows = {row.source: (row.skipped, row.coverage_not_recorded) for row in stats.by_source}
+    assert rows == {"old": (0, 1), "new": (1, 0)}
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [SummaryIn(rules_run=3), SummaryIn(rules_executed=["a.rule"])],
+    ids=["a count alone", "the names"],
+)
+def test_a_run_that_says_what_it_ran_recorded_its_coverage(summary: SummaryIn) -> None:
+    stats = compute_stats([_rec(1.0, Submission(source="a", schema_version=7, summary=summary))])
+
+    assert stats.totals.coverage_not_recorded == 0
 
 
 def test_a_run_that_recorded_no_gate_is_counted_as_not_recorded_never_as_pass() -> None:

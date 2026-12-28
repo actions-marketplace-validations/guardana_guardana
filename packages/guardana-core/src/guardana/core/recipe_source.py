@@ -8,9 +8,9 @@ inside the install root is found to hash as recorded.
 An editable install whose path file or finder loads code from outside that directory, or
 whose path file runs a hook other than a setuptools finder read here, stays unpinned with
 the reason; so does a distribution too large to read, with a symlink leading out of its
-directory, with a file that is not a regular file or that changes while it is read, with
-nothing to read, or with bytecode in `__pycache__` that Python would load in place of a
-pinned source and that is not what the source compiles to.
+directory or that cannot be read, with a file that is not a regular file or that changes
+while it is read, with nothing to read, or with bytecode in `__pycache__` that Python would
+load in place of a pinned source and that is not what the source compiles to.
 """
 
 import ast
@@ -136,6 +136,10 @@ _ROOT_END = r"""(?=[/\\'"\r\n]|\Z)"""
 _BOM = "\ufeff"
 _PTH_IMPORT = ("import ", "import\t")
 """The prefixes `site` executes, rather than adds to `sys.path`, in a path file."""
+_PTH_SPLIT_APART = frozenset("\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+"""What `str.splitlines` ends a line at besides a newline. `site` splits a path file that way
+from Python 3.12.4 on and at newlines alone before, so where one of these sits the two read
+different lines: an earlier Python runs an `import` line on past a form feed."""
 _RECORD_HASHES = frozenset(
     {"sha256", "sha384", "sha512", "sha3_256", "sha3_384", "sha3_512", "blake2b", "blake2s"}
 )
@@ -308,7 +312,7 @@ def _editable_pin(
     root = Path(url2pathname(parts.path))
     if not root.is_dir():
         return "the directory its editable install names does not exist"
-    left_out = frozenset(path.resolve() for path in leave_out)
+    left_out = frozenset(_followed_or_itself(path) for path in leave_out)
     imported = _import_entries(found, root, left_out)
     if isinstance(imported, str):
         return imported
@@ -336,7 +340,7 @@ def _import_entries(
     files = _recorded_paths(found)
     if isinstance(files, str):
         return files
-    inside = root.resolve()
+    inside = _followed_or_itself(root)
     finders = frozenset(
         entry.stem for entry in files if _is_finder(entry.name) and str(entry) == entry.name
     )
@@ -357,11 +361,11 @@ def _import_entries(
         if isinstance(read, str):
             return read
         written, budget.spent = read
-        # `site` and the import system both skip a UTF-8 byte order mark; the pin keeps it.
+        refusal = None if finder else _path_file_refusal(name, written, finders)
+        if refusal is not None:
+            return refusal
+        # The import system skips a UTF-8 byte order mark in a finder; the pin keeps it.
         text = written.removeprefix(_BOM).replace("\r\n", "\n").replace("\r", "\n")
-        hook = None if finder else _unread_hook(text, finders)
-        if hook is not None:
-            return f"its {name} runs {hook}, which Guardana cannot read"
         mapped = _finder_mapping(text, located.stem) if finder else _path_file_mapping(text)
         loads = _loads(name, mapped, located.parent, inside, left_out)
         if isinstance(loads, str):
@@ -383,16 +387,16 @@ def _shadowing(finder: Path) -> str | None:
     an entry earlier on `sys.path` that is, or lies inside, an archive or other file, which
     is not looked into. Only the entries this process sees count.
     """
-    here = finder.parent.resolve()
+    here = _followed_or_itself(finder.parent)
     for entry in sys.path:
         directory = Path(entry or os.curdir)
         try:
-            beside = directory.resolve() == here
             opaque = any(
                 part.exists() and not part.is_dir() for part in (directory, *directory.parents)
             )
-        except (OSError, RuntimeError):
+        except OSError:
             continue
+        beside = _followed_or_itself(directory) == here
         if opaque:
             return (
                 f"its {finder.name} could be shadowed by {directory}, "
@@ -494,7 +498,11 @@ def _loads(
         return f"its {name} {mapped}"
     loads: list[tuple[str, str, str]] = []
     for kind, package, path in mapped:
-        loaded = _pinned_load(name, path, base, root, left_out)
+        joined = base / path
+        # `site` drops the `..` of a path file's line before the file system follows a link
+        # in it; a finder's path reaches the file system as written.
+        target = Path(os.path.normpath(joined.absolute())) if kind == "path" else joined
+        loaded = _pinned_load(name, path, target, root, left_out)
         if isinstance(loaded, str):
             return loaded
         loads.append((kind, package, loaded.as_posix()))
@@ -502,10 +510,18 @@ def _loads(
 
 
 def _pinned_load(
-    name: str, path: str, base: Path, root: Path, left_out: frozenset[Path]
+    name: str, path: str, target: Path, root: Path, left_out: frozenset[Path]
 ) -> PurePosixPath | str:
-    """Where under `root` code `name` loads from `path` lies, or why the tree pin misses it."""
-    loaded = (base / path).resolve()
+    """Where under `root` the code `name` loads lies, or why the tree pin misses it.
+
+    `target` is where the code is loaded from and `path` how `name` spells it.
+    """
+    try:
+        loaded = _followed(target)
+    except ValueError:
+        return f"its {name} names a path holding a NUL byte"
+    except OSError as exc:
+        return f"its {name} loads code from {path}, which cannot be followed: {_said(exc)}"
     if not loaded.is_relative_to(root):
         return f"its {name} loads code from {path}, outside the directory it was installed from"
     if _unpinned_part(loaded, root, left_out):
@@ -555,6 +571,18 @@ def _unpinned_part(path: Path, root: Path, left_out: frozenset[Path]) -> bool:
 def _is_finder(name: str) -> bool:
     """Whether a file name is that of a setuptools editable finder."""
     return name.startswith("__editable__") and name.endswith("finder.py")
+
+
+def _path_file_refusal(name: str, written: str, finders: frozenset[str]) -> str | None:
+    """Say why the `.pth` file `name` runs code no pin covers; None when only a read finder."""
+    if not _PTH_SPLIT_APART.isdisjoint(written):
+        return f"its {name} holds a line break that only some Python versions end a line at"
+    if not written.isascii():
+        # `site` before Python 3.12.4 decodes a path file with the locale encoding and reads
+        # a byte order mark as part of the first line, so only ASCII reads alike everywhere.
+        return f"its {name} holds a character outside ASCII, which Python versions read differently"
+    hook = _unread_hook(written, finders)
+    return None if hook is None else f"its {name} runs {hook}, which Guardana cannot read"
 
 
 def _unread_hook(text: str, finders: frozenset[str]) -> str | None:
@@ -741,15 +769,15 @@ def tree_pin(root: Path, *, leave_out: Iterable[Path] = ()) -> SourcePin | str:
 
     Untracked files count, since an editable install imports what the directory holds.
     Symlinks are followed, so a linked file is pinned by what it holds, and one that
-    leads outside `root` leaves the directory unpinned. A directory symlink is pinned by
-    its path and the directory it resolves to as well, since its files are pinned only
-    once, under whichever path the walk reached first. `leave_out` names files and
-    directories under `root` that are not pinned. Bytecode is not pinned, but bytecode
+    leads outside `root` or cannot be read leaves the directory unpinned. A directory
+    symlink is pinned by its path and the directory it resolves to as well, since its files
+    are pinned only once, under whichever path the walk reached first. `leave_out` names
+    files and directories under `root` that are not pinned. Bytecode is not pinned, but bytecode
     Python would load in place of a pinned source leaves the directory unpinned unless it
     is what that source compiles to. A file that is not a regular file, or is not the file
     listed at the size listed when it is read, leaves the directory unpinned too.
     """
-    tree = _tree_entries(root, frozenset(path.resolve() for path in leave_out))
+    tree = _tree_entries(root, frozenset(_followed_or_itself(path) for path in leave_out))
     if isinstance(tree, str):
         return tree
     files, links = tree
@@ -765,9 +793,9 @@ def _tree_entries(
     tree count toward its bounds.
     """
     try:
-        listed = _listed(root.resolve(), left_out, counted=counted, read=read)
+        listed = _listed(_followed(root), left_out, counted=counted, read=read)
     except OSError as exc:
-        return f"its directory cannot be read: {exc.strerror or type(exc).__name__}"
+        return f"its directory cannot be read: {_said(exc)}"
     if isinstance(listed, str):
         return listed
     files, links = listed
@@ -804,7 +832,7 @@ def _listed(  # noqa: C901 — one walk lists files and links and makes every re
 
     for current, directories, names in os.walk(root, onerror=refuse, followlinks=True):
         here = Path(current)
-        real = here.resolve()
+        real = _followed(here)
         if not real.is_relative_to(root):
             return "a symlink leads outside its directory"
         top = here == root
@@ -821,7 +849,7 @@ def _listed(  # noqa: C901 — one walk lists files and links and makes every re
             if _excluded_file(name, top=top):
                 continue
             path = here / name
-            resolved = path.resolve()
+            resolved = _followed(path)
             if not resolved.is_relative_to(root):
                 return "a symlink leads outside its directory"
             if resolved in leave_out:
@@ -912,11 +940,37 @@ def _directory_links(root: Path, here: Path, names: list[str]) -> list[tuple[str
     """
     found: list[tuple[str, str]] = []
     for link in (here / name for name in names if (here / name).is_symlink()):
-        resolved = link.resolve()
+        resolved = _followed(link)
         if not resolved.is_relative_to(root):
             return "a symlink leads outside its directory"
         found.append((_posix(link, root), _posix(resolved, root)))
     return found
+
+
+def _followed(path: Path) -> Path:
+    """Return where `path` leads, through every link on the way.
+
+    Raises `OSError` when a link on the way cannot be read or loops. A path that does not
+    exist leads where the part of it that does exist leads.
+    """
+    try:
+        # Without `strict` the path of an unreadable link stands for its target, inside the root.
+        return Path(os.path.realpath(path, strict=True))
+    except (FileNotFoundError, NotADirectoryError):
+        # `Path.resolve` raises `RuntimeError` on a loop behind the missing part before Python 3.13.
+        return Path(os.path.realpath(path))
+
+
+def _followed_or_itself(path: Path) -> Path:
+    """Return where `path` leads, or its own absolute path when that cannot be told."""
+    try:
+        return _followed(path)
+    except OSError:
+        return path.absolute()
+
+
+def _said(error: OSError) -> str:
+    return error.strerror or type(error).__name__
 
 
 def _posix(path: Path, root: Path) -> str:

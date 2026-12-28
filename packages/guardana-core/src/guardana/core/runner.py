@@ -11,7 +11,7 @@ from guardana.core.assessment import Assessment, AssessmentStatus, UnmeasuredRea
 from guardana.core.budget import BudgetExhausted
 from guardana.core.evaluator.config import JudgeUnavailableError
 from guardana.core.gate import GateOutcome, gate, gate_outcome
-from guardana.core.inventory import observe
+from guardana.core.inventory import UNOPENED_MODEL, observe
 from guardana.core.manifest.records import CalibrationRecord, SuiteSummary
 from guardana.core.observation import Observation, ObservationKind
 from guardana.core.profile.errors import ProfileError
@@ -23,7 +23,14 @@ from guardana.core.report import CheckError, Finding, ScanResult, StopReason, sp
 from guardana.core.report.check_error import bounded_reason
 from guardana.core.report.shortfall import CoverageShortfall, ShortfallKind
 from guardana.core.report.skipped import SkippedRule, SkipReason
-from guardana.core.rule.base import NOT_OFFERED_AFTER_REPORTING, NotOffered, Rule, RuleContext
+from guardana.core.rule.base import (
+    NOT_APPLICABLE_AFTER_REPORTING,
+    NOT_OFFERED_AFTER_REPORTING,
+    NotApplicable,
+    NotOffered,
+    Rule,
+    RuleContext,
+)
 from guardana.core.rule.suite_rule import SuiteRule
 from guardana.core.safety import permits
 from guardana.core.source import UnreadSource
@@ -37,6 +44,7 @@ from guardana.core.target import (
     wire_protocols_of,
 )
 from guardana.core.target._scoped import RuleScoped
+from guardana.core.target.base import REQUESTED_CAPABILITIES
 from guardana.core.target.endpoint import TargetChanged, close_http_error, secrets_sent_by
 from guardana.core.target.failure import (
     FailureRemedies,
@@ -54,6 +62,9 @@ Embedding Guardana must not silently start N connections to someone's model, so
 the library default is sequential and the CLI opts in (`probe`/`monitor` take
 `--concurrency`).
 """
+
+_JOIN_SECONDS = 0.1
+"""How long the main thread waits on a rule thread before it checks for a signal again."""
 
 
 def incomplete_recording(target: Target) -> tuple[CoverageShortfall, ...]:
@@ -167,14 +178,17 @@ class _RuleOutcome:
     raised: type[BaseException] | None = None
     """The class of the exception `error` was built from, None when no exception was."""
 
-    examined: frozenset[str] = frozenset()
-    """The files this rule examined in its own format, those it reported on included."""
+    examined: frozenset[tuple[str, str | None]] = frozenset()
+    """Each file this rule read, with the format it read; None for the whole file."""
+
+    unread: frozenset[tuple[str, str]] = frozenset()
+    """Each file this rule left a format of unread, with that format."""
 
     shortfalls: tuple[CoverageShortfall, ...] = ()
     """The coverage this rule reported it could not get, through `RuleContext.shortfall`."""
 
     skipped: SkippedRule | None = None
-    """Set when the rule raised `NotOffered` before reporting anything; it did not run."""
+    """Set when the rule raised `NotOffered` or `NotApplicable` before reporting anything."""
 
     stopped_by: StopReason | None = None
     """Set when the run ran out of budget, or its target failed, part-way through this rule.
@@ -190,6 +204,37 @@ class _RuleOutcome:
     def ran(self) -> bool:
         """Whether the rule completed — an errored, cut-off or not-offered rule did not."""
         return self.error is None and self.stopped_by is None and self.skipped is None
+
+    @property
+    def reported_on(self) -> frozenset[str]:
+        """The files a finding or an unverified result of this rule names."""
+        return frozenset(split_ref(f.target_ref)[0] for f in (*self.findings, *self.unverified))
+
+
+@dataclass(frozen=True, slots=True)
+class _FilesRead:
+    """What the rules of one run read of the files it lists, and what they left unread."""
+
+    examined: set[tuple[str, str | None]] = field(default_factory=set)
+    reported_on: set[str] = field(default_factory=set)
+    unread: set[tuple[str, str]] = field(default_factory=set)
+
+    def add(self, outcome: _RuleOutcome) -> None:
+        """Take one rule's reading: what it read only when it completed, what it left always.
+
+        A rule that saw a format and then failed still saw it, so dropping what it left
+        unread would let the file pass as covered by the rules that never looked for it. A
+        rule that said what it read of a file said what its report is about, so the report
+        stands for nothing else.
+        """
+        self.unread.update(outcome.unread)
+        if outcome.ran:
+            self.examined.update(outcome.examined)
+            self.reported_on.update(outcome.reported_on - {path for path, _ in outcome.examined})
+
+    def covers(self, path: str, model_format: str) -> bool:
+        """Whether a completed rule read `path` whole or in this format."""
+        return (path, None) in self.examined or (path, model_format) in self.examined
 
 
 def pre_run_errors(
@@ -351,7 +396,7 @@ class Runner:
         # pairing by position would then attribute results to the wrong rules.
         ran: list[str] = []
         executed: list[str] = []
-        examined: set[str] = set()
+        read = _FilesRead()
         assessments: list[Assessment] = []
         by_rule: dict[str, tuple[Assessment, ...]] = {}
         refused: set[str] = set()
@@ -372,6 +417,7 @@ class Runner:
             # Kept from a rule that did not finish too: a control that failed before the
             # rule stopped failed, and the stop alone would not say which item it was.
             reported.extend(outcome.shortfalls)
+            read.add(outcome)
             if outcome.stopped_by is not None:
                 stopped_by = _outranking(stopped_by, outcome.stopped_by)
                 if outcome.error is not None:
@@ -384,7 +430,6 @@ class Runner:
                 skipped.append(outcome.skipped)
             else:
                 ran.append(outcome.rule_id)
-                examined.update(outcome.examined)
             # Carried from an errored or cut-off suite too: it concluded that it did not
             # finish, over every case it planned, and dropping that decline would leave the
             # cases it never sent unaccounted for. The rule still stays out of `rules_run`.
@@ -431,7 +476,7 @@ class Runner:
                 *empty_target(target, scope),
                 *incomplete_recording(target),
                 *ungraded_cases(by_rule, self.profile.policy.fail_on.min_graded_share, refused),
-                *_unexamined_components(target, observations, examined),
+                *_unexamined_components(target, observations, read),
                 *reported,
             ),
             stopped_by=stopped_by,
@@ -462,13 +507,14 @@ class Runner:
 
         Deliberately hand-rolled rather than a `ThreadPoolExecutor`. That pool's
         workers are non-daemon and CPython joins them at interpreter exit, so a
-        probe that hit an unreachable endpoint — or a Ctrl-C — printed its error
-        and then sat there until every in-flight rule had finished its network
-        work. Daemon threads let the process leave when the caller decides to.
+        Ctrl-C would end the run and then wait until every in-flight rule had
+        finished its network work. Daemon threads let the process leave when the
+        caller decides to.
 
         Once a rule reports the endpoint itself is gone, no further rule is
         started: they would all fail identically, and continuing to send prompts
-        to a dead or rate-limited model is pure harm.
+        to a dead or rate-limited model is pure harm. Rules already in flight
+        finish, so each records what the failure did to it.
         """
         outcomes = self._run_pool(plan, target, limit)
         # Rule order, not completion order: two runs of the same probe must
@@ -523,7 +569,10 @@ class Runner:
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join()
+            # Timed, because a SIGINT the kernel hands to a rule thread wakes no untimed
+            # wait here, and Ctrl-C would then wait for every rule in flight.
+            while thread.is_alive():
+                thread.join(_JOIN_SECONDS)
         return outcomes
 
     def _execute_one(self, rule: Rule, target: Target) -> _RuleOutcome:
@@ -541,7 +590,9 @@ class Runner:
             calibrations=self.calibrations,
         )
         subject = target.for_rule(rule.meta.id) if isinstance(target, RuleScoped) else target
-        return _unanswered(self._run_rule(rule, subject, ctx), target, ctx)
+        outcome = _unanswered(self._run_rule(rule, subject, ctx), target, ctx)
+        # Taken here, not where each outcome is built, so none of a rule's exits loses it.
+        return replace(outcome, examined=ctx.examined_formats(), unread=ctx.unread_formats())
 
     def _run_rule(self, rule: Rule, target: Target, ctx: RuleContext) -> _RuleOutcome:
         """Run `rule` against `target`, keeping what it produced before any failure."""
@@ -571,8 +622,8 @@ class Runner:
             # A judge is not the target under test: its failure says nothing about the
             # target, so it ends the run rather than being recorded as the target's.
             raise
-        except NotOffered as exc:
-            return _not_offered(rule, target, ctx, exc, (findings, unverified))
+        except (NotOffered, NotApplicable) as exc:
+            return _not_run(rule, target, ctx, exc, (findings, unverified))
         except (URLError, EndpointError) as exc:
             # Narrowed to connection failures on purpose — a rule that merely opens a
             # missing local file raises OSError too, and reporting a healthy endpoint
@@ -603,14 +654,12 @@ class Runner:
                 raised=type(exc),
                 shortfalls=ctx.shortfalls(),
             )
-        reported = {split_ref(f.target_ref)[0] for f in (*findings, *unverified)}
         return _RuleOutcome(
             rule.meta.id,
             tuple(findings),
             tuple(unverified),
             ctx.recorded(),
             suite=ctx.concluded(),
-            examined=ctx.examined_paths() | reported,
             shortfalls=ctx.shortfalls(),
         )
 
@@ -659,40 +708,54 @@ class Runner:
         )
 
 
-def _not_offered(
+def _not_run(
     rule: Rule,
     target: Target,
     ctx: RuleContext,
-    exc: NotOffered,
+    exc: NotOffered | NotApplicable,
     produced: tuple[list[Finding], list[Finding]],
 ) -> _RuleOutcome:
-    """Record a rule the target does not offer as a skip, or as an error once it reported.
+    """Record a rule that found nothing to run on as a skip, or as an error once it reported.
 
-    A rule that already yielded a finding or recorded a measurement, a shortfall or a
-    suite's conclusion has examined something, so its claim that the target offers
-    nothing is its error, and what it reported is kept.
+    A rule that already yielded a finding or recorded a measurement, a shortfall, a format
+    left unread or a suite's conclusion has examined something, so its claim that there was
+    nothing to examine is its error, and what it reported is kept.
     """
     findings, unverified = produced
-    if findings or unverified or ctx.recorded() or ctx.shortfalls() or ctx.concluded():
+    left_open = ctx.shortfalls() or ctx.unread_formats()
+    if findings or unverified or ctx.recorded() or left_open or ctx.concluded():
+        reason = (
+            NOT_OFFERED_AFTER_REPORTING
+            if isinstance(exc, NotOffered)
+            else NOT_APPLICABLE_AFTER_REPORTING
+        )
         return _RuleOutcome(
             rule.meta.id,
             tuple(findings),
             tuple(unverified),
             ctx.recorded(),
-            error=CheckError(source=rule.meta.id, stage="run", reason=NOT_OFFERED_AFTER_REPORTING),
+            error=CheckError(source=rule.meta.id, stage="run", reason=reason),
             suite=ctx.concluded(),
             raised=type(exc),
             shortfalls=ctx.shortfalls(),
         )
-    return _RuleOutcome(
-        rule.meta.id,
-        skipped=SkippedRule(
+    if isinstance(exc, NotOffered):
+        skip = SkippedRule(
             rule_id=rule.meta.id,
             reason=SkipReason.NOT_OFFERED,
             missing=exc.missing,
             detail=bounded_reason(f"{target.ref}: {exc.detail}"),
-        ),
-    )
+        )
+    else:
+        skip = SkippedRule(
+            rule_id=rule.meta.id,
+            reason=SkipReason.NOT_APPLICABLE,
+            missing=(),
+            detail=bounded_reason(
+                f"{rule.meta.id} has nothing to check on {target.ref}: {exc.detail}"
+            ),
+        )
+    return _RuleOutcome(rule.meta.id, skipped=skip)
 
 
 def _target_stop(exc: URLError | EndpointError) -> StopReason:
@@ -864,6 +927,14 @@ def capability_refusal(
     if not missing:
         return None
     names = tuple(sorted(str(c) for c in missing))
+    if missing <= REQUESTED_CAPABILITIES:
+        return SkippedRule(
+            rule_id=rule.meta.id,
+            reason=SkipReason.NOT_APPLICABLE,
+            missing=(),
+            detail=f"the run did not ask {target_ref} for {', '.join(names)}, which "
+            f"{rule.meta.id} checks",
+        )
     return SkippedRule(
         rule_id=rule.meta.id,
         reason=SkipReason.MISSING_CAPABILITY,
@@ -1038,35 +1109,51 @@ _NAMED_UNEXAMINED = 3
 
 
 def _unexamined_components(
-    target: Target, observations: Sequence[Observation], examined: Collection[str]
+    target: Target, observations: Sequence[Observation], read: _FilesRead
 ) -> tuple[CoverageShortfall, ...]:
     """Return one shortfall per model format the run observed and no completed rule read.
 
-    Only a file target is asked: an endpoint's model is the thing every rule talks to,
-    not a file one of them has to open.
+    Those are the format each model file is listed under, which a report on the file counts
+    for too, and each format a rule saw in a file and left unread, which only a rule that
+    read it clears. A report does not clear a file the scan could not open: a rule that
+    could not open it either may say so without counting it as unread. Only a file target
+    is asked for the first: an endpoint's model is the thing every rule talks to, not a
+    file one of them has to open.
     """
-    if not isinstance(target, FileReader):
-        return ()
-    unread: dict[str, list[str]] = {}
-    for observation in observations:
-        if observation.kind is ObservationKind.MODEL and observation.ref not in examined:
-            unread.setdefault(observation.attributes.get("format", "unknown"), []).append(
-                observation.ref
-            )
+    models = [
+        (observation.ref, observation.attributes.get("format", UNOPENED_MODEL))
+        for observation in observations
+        if observation.kind is ObservationKind.MODEL and isinstance(target, FileReader)
+    ]
+    needed = [
+        (path, listed)
+        for path, listed in models
+        if listed == UNOPENED_MODEL or path not in read.reported_on
+    ]
+    unread: dict[str, dict[str, None]] = {}
+    for path, model_format in (*needed, *sorted(read.unread)):
+        if not read.covers(path, model_format):
+            unread.setdefault(model_format, {})[path] = None
     return tuple(
         CoverageShortfall(
             kind=ShortfallKind.UNEXAMINED_COMPONENT,
             name=model_format,
-            detail=(
-                f"{len(refs)} {model_format} model component(s) that no rule which ran reads: "
-                f"{', '.join(refs[:_NAMED_UNEXAMINED])}"
-                f"{' and more' if len(refs) > _NAMED_UNEXAMINED else ''} — whether they are "
-                f"safe is unknown; exclude them from the scan or add a rule that reads "
-                f"{model_format}"
-            ),
+            detail=_unexamined(model_format, list(refs)),
         )
         for model_format, refs in sorted(unread.items())
     )
+
+
+def _unexamined(model_format: str, refs: list[str]) -> str:
+    """Say which files hold `model_format` unread, and what to do about them."""
+    what = f"{model_format} model component(s) that no rule which ran reads"
+    remedy = f"exclude them from the scan or use a rule that reads {model_format} under these names"
+    if model_format == UNOPENED_MODEL:
+        what = "file(s) that may hold a model and that the scan could not read"
+        remedy = "make them readable or exclude them from the scan"
+    named = ", ".join(refs[:_NAMED_UNEXAMINED])
+    more = " and more" if len(refs) > _NAMED_UNEXAMINED else ""
+    return f"{len(refs)} {what}: {named}{more} — whether they are safe is unknown; {remedy}"
 
 
 def _file_scope(target: Target) -> FileScope | None:

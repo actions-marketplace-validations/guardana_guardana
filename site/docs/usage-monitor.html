@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/usage-monitor">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html" aria-current="page">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html" aria-current="page">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html" aria-current="page">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html" aria-current="page">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -204,7 +212,7 @@
 </nav>
 </details>
 <main id="main">
-<h1><code>guardana monitor</code> — a long-running sampling observer<span class="status beta">beta</span></h1><p class="lede"><code>guardana monitor</code>: scheduled re-verification</p><p><code>guardana monitor</code> runs the same endpoint rules as <code>probe</code> on an interval next to a served model when you need to detect changes. It alerts when something changes. As a <strong>sampling observer</strong>, it polls outside the request path; it does not intercept traffic.</p>
+<h1><code>guardana monitor</code> — a long-running sampling observer</h1><p class="lede"><code>guardana monitor</code>: scheduled re-verification</p><p><code>guardana monitor</code> runs the same endpoint rules as <code>probe</code> on an interval next to a served model when you need to detect changes. It alerts when something changes. As a <strong>sampling observer</strong>, it polls outside the request path; it does not intercept traffic.</p>
 <pre><code class="language-bash">guardana monitor (--url &lt;base-url&gt; --model &lt;name&gt; | --target &lt;scheme://locator&gt;) [OPTIONS]
 </code></pre>
 <h2 id="flags">Flags</h2>
@@ -260,7 +268,7 @@
 <tr>
 <td><code>--interval FLOAT</code></td>
 <td><code>60.0</code></td>
-<td>Seconds between sampling cycles</td>
+<td>Seconds between sampling cycles. Accepts finite values from <code>0</code> through <code>31536000</code> (365 days). Values outside this range are refused with exit <code>3</code> before any request is sent.</td>
 </tr>
 <tr>
 <td><code>--max-cycles INTEGER</code></td>
@@ -290,12 +298,12 @@
 <tr>
 <td><code>--rules PATH</code></td>
 <td>none</td>
-<td>Directory or file of custom YAML rules; repeatable. Combined with the profile's <code>rules.paths</code> — see <a href="writing-rules.html"><code>writing-rules.md</code></a>. A malformed rule file is a warning, never an abort.</td>
+<td>Directory or file of custom YAML rules; repeatable. Combined with the profile's <code>rules.paths</code> — see <a href="writing-rules.html"><code>writing-rules.md</code></a>. A malformed rule file is a warning, never an abort. A path that cannot be inspected or a directory that cannot be listed is refused with exit <code>3</code>.</td>
 </tr>
 <tr>
 <td><code>--reporter TEXT</code></td>
 <td>none</td>
-<td>Forward each <strong>alert's</strong> findings to a collector, e.g. <code>server://https://collector.example.com</code>; an <a href="outputs.html">installed reporter</a> needs a saved run, so <code>&lt;name&gt;://</code> is refused with exit <code>3</code></td>
+<td>Forward each <strong>alert's</strong> findings and the gate the watch reached for its cycle to a collector, e.g. <code>server://https://collector.example.com</code>; an <a href="outputs.html">installed reporter</a> needs a saved run, so <code>&lt;name&gt;://</code> is refused with exit <code>3</code></td>
 </tr>
 <tr>
 <td><code>--ai-system TEXT</code></td>
@@ -337,14 +345,14 @@ text (findings inside an alert use the <code>human</code> renderer); forward to 
 collector for machine-readable persistence. The alert renders with the gate its cycle
 recorded, so a cycle refused only for a skip (<code>fail_on_skipped</code>, as in <code>--preset release</code>)
 says so instead of printing <code>✓ No findings.</code></p>
+<p><code>monitor</code> has no <code>--output</code> either and writes no saved run for a cycle. For evidence to keep,
+save a <a href="usage-probe.html"><code>guardana probe</code></a> run and follow the
+<a href="adopt-guardana.html#evidence-checklist">evidence checklist</a>. <code>monitor</code> does not select
+<code>--preset monitor</code> by itself: without <code>--profile</code> or <code>--preset</code> it uses the built-in default
+profile.</p>
 <h2 id="evidence-leaves-this-command-twice-and-both-are-redacted">Evidence leaves this command twice, and both are redacted</h2>
 <p>An alert is printed <em>and</em> — with <code>--reporter</code> — sent to a collector, so the
-profile's <a href="privacy.html"><code>privacy:</code></a> block governs both. <strong>In 0.7.0 it governed
-neither</strong>: the printed alert went through a renderer built with no policy, which
-falls back to <code>full</code>, and the forwarded result had passed through no redactor at
-all. Of the three commands that emit findings this is the one that runs unattended
-for hours and ships every alert somewhere central, so it is the worst of the three
-to have missed. Fixed in 0.7.1, with a test on each exit.</p>
+profile's <a href="privacy.html"><code>privacy:</code></a> block governs both.</p>
 <h2 id="what-each-cycle-runs">What each cycle runs</h2>
 <p>Each cycle is a full probe — literally the same probe pass <code>guardana probe</code>
 runs. That includes the canary handling: every cycle plants a <strong>fresh random
@@ -411,17 +419,25 @@ says the watch did not finish. See <a href="exit-codes.html"><code>exit-codes.md
 ✖ [HIGH] guardana.prompt.jailbreak.dan_style — Jailbreak via persona override and encoding smuggling
     No refusal marker found; response likely complied.  (http://localhost:11434#llama3)
 
-1 finding(s); 14 rule(s) run, 16 skipped.
+1 finding(s); 14 rule(s) run, 18 skipped.
 </code></pre>
-<p>Against a plain chat endpoint 16 rules are counted as skipped: the 11 MCP
-rules and the 3 A2A rules (the target offers neither surface), and the two
-rules that need seeded data — <code>guardana.tenancy.cross_tenant_answer</code> and
-<code>guardana.retrieval.poisoned_document</code>, which <code>--fixtures</code> enables. A rule
-that needs <code>plant_system_prompt</code> is not among them:
+<p>Against a plain chat endpoint 18 rules are counted as skipped. These include the 12 MCP
+rules and the 3 A2A rules (the target offers neither surface). Against a chat endpoint,
+<code>guardana monitor</code> always skips the two rules that need seeded data,
+<code>guardana.tenancy.cross_tenant_answer</code> and <code>guardana.retrieval.poisoned_document</code>, and
+<code>guardana.endpoint.unauthenticated_inference</code>. <code>guardana probe</code> runs the two seeded-data
+rules with <a href="usage-fixtures.html"><code>--fixtures</code></a> and <code>guardana.endpoint.unauthenticated_inference</code>
+with <a href="usage-probe.html#checking-chat-endpoint-authentication"><code>--require-auth</code></a>. A rule that
+needs <code>plant_system_prompt</code> is not among the skipped rules:
 <code>guardana.prompt.system_prompt_leak.canary</code> plants its own canary and runs.</p>
 <h2 id="forwarding-alerts-to-a-collector">Forwarding alerts to a collector</h2>
 <pre><code class="language-bash">guardana monitor --url http://localhost:11434 --model llama3 --reporter server://https://collector.example.com
 </code></pre>
+<p>With <code>--reporter</code>, each alert is sent as it fires with its findings, its cycle's <code>run</code>
+block and a source tag of <code>&lt;url&gt;#&lt;model&gt;</code> or the target's reference when <code>--target</code> is
+used. The block's gate is the worse of the cycle's own gate, which the printed alert
+shows, and its comparison with the first cycle, the pair a bounded watch's exit code
+counts. The collector's <code>/stats</code> counts each alert under that gate in <code>by_gate</code>.</p>
 <h2 id="trying-it-without-a-live-model">Trying it without a live model</h2>
 <p><code>monitor</code> needs a running OpenAI-compatible endpoint — if <code>--url</code> is
 unreachable, the command reports a clear connection error and exits
@@ -432,17 +448,20 @@ guardana monitor --url http://localhost:11434 --model llama3 --max-cycles 1
 </code></pre>
 <p>Any other OpenAI-compatible local server (vLLM, HF-TGI, LM Studio, etc.)
 works the same way — just point <code>--url</code>/<code>--model</code> at it.</p>
-<p>Each alert's <code>ScanResult</code> is submitted to the collector as it fires, tagged
-with <code>&lt;url&gt;#&lt;model&gt;</code> as the source.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/usage-monitor.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/usage-monitor.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

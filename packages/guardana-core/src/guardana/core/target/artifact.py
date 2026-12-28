@@ -1,3 +1,4 @@
+import errno
 import os
 from collections import deque
 from collections.abc import Iterator
@@ -6,6 +7,8 @@ from itertools import islice
 from pathlib import Path
 
 from guardana.core.budget import BudgetExhausted, Budgets
+from guardana.core.formats._stream import read_regular
+from guardana.core.formats.names import file_suffix
 from guardana.core.source import MAX_SOURCE_BYTES, PythonSource, UnreadSource, read_source
 from guardana.core.target.base import Capability, Target, TargetKind
 from guardana.core.target.scope import (
@@ -43,15 +46,44 @@ def _is_link(path: Path) -> bool:
     return os.path.islink(path)  # noqa: PTH114
 
 
+def _is_file(path: Path) -> bool:
+    return os.path.isfile(path)  # noqa: PTH113
+
+
+def _real_root(root: Path) -> str:
+    """Return where `root` leads; its own path when a link in it cannot be read."""
+    try:
+        return os.path.realpath(root)
+    except OSError:
+        return os.path.abspath(root)  # noqa: PTH100
+
+
+_MISSING_LINK = "a symlink whose target does not exist is not read; fix the link or exclude it"
+_UNTOLD_LINK = (
+    "a symlink whose target cannot be inspected is not read; give the scan access to its "
+    "target or exclude it"
+)
+"""Why a link is not read when nothing tells what it leads to, which is not a missing target."""
+
+
 def _refused_link(link: Path, real_root: str) -> str | None:
     """Why a symlinked file is not read, or `None` when it resolves to a file inside the root.
 
     A link resolves on the scanning machine, not where the artifact ships, so a target
-    outside the root is not part of what is scanned.
+    outside the root is not part of what is scanned. A link that opens and cannot itself
+    be read says nothing of where its target is, so it is not read either.
     """
-    if not os.path.exists(link):  # noqa: PTH110
-        return "a symlink whose target does not exist is not read; fix the link or exclude it"
-    real = os.path.realpath(link)
+    try:
+        link.stat()
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return _MISSING_LINK
+    except OSError as error:
+        return _MISSING_LINK if error.errno == errno.ELOOP else _UNTOLD_LINK
+    try:
+        # Without `strict` the path of an unreadable link stands for its target, inside the root.
+        real = os.path.realpath(link, strict=True)
+    except OSError:
+        return _UNTOLD_LINK
     try:
         inside = os.path.commonpath((real_root, real)) == real_root
     except ValueError:
@@ -65,15 +97,42 @@ def _refused_link(link: Path, real_root: str) -> str | None:
     return None
 
 
-def _read_ignore_file(root: Path) -> tuple[str, ...]:
-    """Read glob patterns from a `.guardanaignore` at the scan root (blank/`#` skipped)."""
+IGNORE_FILE_MAX_BYTES = 1024 * 1024
+"""The most bytes of a `.guardanaignore` a scan reads; a longer one is refused, not cut short."""
+
+
+def _read_ignore_file(root: Path) -> tuple[tuple[str, ...], str | None]:
+    """Read glob patterns from a `.guardanaignore` at the scan root (blank/`#` skipped).
+
+    Returns the patterns and, for a file that is there but not read, why. Its lines are
+    reported as the excludes the scan applied, so it is read only where the walk reads a
+    file: a link leading outside the root, anything but a regular file, a file over
+    `IGNORE_FILE_MAX_BYTES` or one that is not UTF-8 adds no pattern and is recorded unread.
+    """
+    path = root / IGNORE_FILE
+    if _is_link(path):
+        refused = _refused_link(path, _real_root(root))
+        if refused is not None:
+            return (), refused
     try:
-        text = (root / IGNORE_FILE).read_text(encoding="utf-8")
-    except OSError:
-        return ()
-    return tuple(
+        data = read_regular(path, IGNORE_FILE_MAX_BYTES)
+    except FileNotFoundError:
+        return (), None
+    except OSError as error:
+        return (), f"the ignore file cannot be read ({error}); none of its patterns is applied"
+    if len(data) > IGNORE_FILE_MAX_BYTES:
+        return (), (
+            f"the ignore file is larger than {IGNORE_FILE_MAX_BYTES} bytes; none of its "
+            "patterns is applied"
+        )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return (), "the ignore file is not UTF-8 text; none of its patterns is applied"
+    patterns = tuple(
         line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")
     )
+    return patterns, None
 
 
 class ArtifactTarget(Target):
@@ -94,24 +153,24 @@ class ArtifactTarget(Target):
         # Profile `rules.paths_exclude` plus any `.guardanaignore` at the root, both
         # matched (via fnmatch) against each entry's path relative to the root. A
         # single-file root is scanned whatever they say, so none is recorded for it.
-        ignore_file = str(root / IGNORE_FILE)
-        self._excludes: tuple[ExcludePattern, ...] = (
-            ()
-            if root.is_file()
-            else (
+        ignore_path = root / IGNORE_FILE
+        ignore_file = str(ignore_path)
+        self._unread: dict[Path, UnreadSource] = {}
+        if _is_file(root):
+            self._excludes: tuple[ExcludePattern, ...] = ()
+        else:
+            ignored, refused = _read_ignore_file(root)
+            if refused is not None:
+                self._unread[ignore_path] = UnreadSource(ignore_path, f"{ignore_path}: {refused}")
+            self._excludes = (
                 *(ExcludePattern(p, ExcludeSource.PROFILE) for p in excludes),
-                *(
-                    ExcludePattern(p, ExcludeSource.IGNORE_FILE, ignore_file)
-                    for p in _read_ignore_file(root)
-                ),
+                *(ExcludePattern(p, ExcludeSource.IGNORE_FILE, ignore_file) for p in ignored),
             )
-        )
         self._patterns = {
             source: tuple(e.pattern for e in self._excludes if e.source is source)
             for source in ExcludeSource
         }
         self._sources: dict[Path, PythonSource | None] = {}
-        self._unread: dict[Path, UnreadSource] = {}
         self._source_budget = source_cache_bytes
         self._source_read_limit = source_read_limit
         self._skipped_search_entries = skipped_search_entries
@@ -201,7 +260,7 @@ class ArtifactTarget(Target):
         anyway, and what a bounded, name-only search of the skipped directories found.
         """
         files = tuple(str(path) for path in self._listing())
-        if self._root.is_file():
+        if _is_file(self._root):
             return FileScope(files=files, excludes=self._excludes, skipped_models=SkippedModels())
         return FileScope(
             files=files,
@@ -239,7 +298,7 @@ class ArtifactTarget(Target):
         """
         wanted = None if suffixes is None else {suffix.lower() for suffix in suffixes}
         for path in self._listing():
-            if wanted is None or path.suffix.lower() in wanted:
+            if wanted is None or file_suffix(path.name).lower() in wanted:
                 yield path
 
     def _listing(self) -> tuple[Path, ...]:
@@ -248,14 +307,15 @@ class ArtifactTarget(Target):
         return self._files
 
     def _walk(self) -> Iterator[Path]:
-        if self._root.is_file():
+        if _is_file(self._root):
             yield self._root
             return
         matches: list[Path] = []
-        real_root = os.path.realpath(self._root)
+        real_root = _real_root(self._root)
         # A directory the target's own ignore file excludes is still walked, keyed to
         # the pattern, because a model file beneath it is scanned whatever it says.
         hidden: dict[Path, str] = {}
+        sources: list[tuple[Path, str]] = []
         for dirpath, dirnames, filenames in os.walk(self._root, onerror=self._unlisted):
             directory = Path(dirpath)
             inherited = hidden.get(directory)
@@ -268,22 +328,42 @@ class ArtifactTarget(Target):
                 self._unread[path] = UnreadSource(
                     path,
                     f"{path}: a symlinked directory is not walked; scan its target "
-                    f"directly or exclude it",
+                    "directly or exclude it with rules.paths_exclude",
                 )
             dirnames[:] = [d for d in kept if d not in linked]
             siblings = frozenset(name.lower() for name in filenames)
             self._names[directory] = filenames
             for filename in filenames:
                 path = directory / filename
-                if not self._listed(path, inherited, siblings):
-                    continue
-                refused = _refused_link(path, real_root) if _is_link(path) else None
-                if refused is not None:
-                    self._unread[path] = UnreadSource(path, f"{path}: {refused}")
-                    continue
-                matches.append(path)
+                if self._listed(path, inherited, siblings, sources, real_root):
+                    self._admit(path, real_root, matches)
+        self._keep_package_sources(sources, real_root, matches)
         self._kept.sort(key=lambda kept: kept.path)
         yield from sorted(matches)
+
+    def _admit(self, path: Path, real_root: str, matches: list[Path]) -> None:
+        """List `path`, or record it unread when it is a link the scan does not follow."""
+        refused = _refused_link(path, real_root) if _is_link(path) else None
+        if refused is not None:
+            self._unread[path] = UnreadSource(path, f"{path}: {refused}")
+        else:
+            matches.append(path)
+
+    def _keep_package_sources(
+        self, sources: list[tuple[Path, str]], real_root: str, matches: list[Path]
+    ) -> None:
+        """List the ignored Python source below a `torch.package` root, which a load may run.
+
+        `sources` holds each Python source the target's ignore file excluded, with the
+        pattern; whether a package holds one is known only once every directory is listed.
+        """
+        from guardana.core.inventory import package_roots  # noqa: PLC0415
+
+        roots = package_roots(self._names) if sources else frozenset()
+        for path, pattern in sources:
+            if not roots.isdisjoint(path.parents):
+                self._kept.append(KeptModel(str(path), pattern))
+                self._admit(path, real_root, matches)
 
     def _descended(
         self, directory: Path, names: list[str], inherited: str | None, hidden: dict[Path, str]
@@ -301,27 +381,43 @@ class ArtifactTarget(Target):
                 continue
             pattern = inherited or self._matched(path, ExcludeSource.IGNORE_FILE)
             if pattern is not None:
-                if _is_link(path):
-                    continue
                 hidden[path] = pattern
             kept.append(name)
         return kept
 
-    def _listed(self, path: Path, inherited: str | None, siblings: frozenset[str]) -> bool:
+    def _listed(
+        self,
+        path: Path,
+        inherited: str | None,
+        siblings: frozenset[str],
+        sources: list[tuple[Path, str]],
+        real_root: str,
+    ) -> bool:
         """Whether `path` stays in the listing; a file model loaders read stays even ignored.
 
         `inherited` is the ignore-file pattern that excluded a directory above `path`. A
-        link is judged by its name, so nothing is opened before the link itself is checked.
+        link is judged as a model by its name, and its first bytes are read only once it is
+        known to lead to a file inside `real_root`; one whose target cannot be inspected is
+        never opened, and judged as a file that cannot be. Python source the ignore file
+        excludes goes to `sources`, to be judged by the package roots once the walk is done.
         """
         # Imported here because the inventory imports this package.
-        from guardana.core.inventory import read_by_model_loaders  # noqa: PLC0415
+        from guardana.core.inventory import (  # noqa: PLC0415
+            named_as_python_source,
+            read_by_model_loaders,
+        )
 
         if self._matched(path, ExcludeSource.PROFILE) is not None:
             return False
         pattern = inherited or self._matched(path, ExcludeSource.IGNORE_FILE)
         if pattern is None:
             return True
-        if not read_by_model_loaders(path, siblings, self._holds_model, by_name=_is_link(path)):
+        link = _is_link(path)
+        refused = _refused_link(path, real_root) if link else None
+        opens = None if refused == _UNTOLD_LINK else refused is None
+        if not read_by_model_loaders(path, siblings, self._holds_model, by_name=link, opens=opens):
+            if named_as_python_source(path):
+                sources.append((path, pattern))
             return False
         self._kept.append(KeptModel(str(path), pattern))
         return True

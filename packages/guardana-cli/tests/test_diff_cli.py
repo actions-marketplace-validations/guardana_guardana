@@ -9,10 +9,17 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 from guardana.cli.main import app
 from guardana.core.diff.model import DIFF_SCHEMA_VERSION
 from guardana.core.evaluator.base import Verdict
-from guardana.core.manifest.records import RuleRecord
+from guardana.core.manifest.records import (
+    CorrectionStatus,
+    RuleRecord,
+    SuiteCorrection,
+    SuiteOutcome,
+    SuiteSummary,
+)
 from guardana.core.report import CheckError, Evidence, Finding, ScanResult
 from guardana.core.severity import Severity
 from guardana.core.target import TargetKind
@@ -29,9 +36,12 @@ _ENDPOINT = "http://localhost:11434#llama3"
 _NO_REGRESSION = 0
 _REGRESSION = 1
 _INCOMPARABLE = 2
+_INVALID_USAGE = 3
 
 
-def _finding(*, severity: Severity = Severity.HIGH, outcome: str = "fail") -> Finding:
+def _finding(
+    *, severity: Severity = Severity.HIGH, outcome: str = "fail", confidence: float = 0.9
+) -> Finding:
     return Finding(
         _RULE,
         severity,
@@ -39,7 +49,7 @@ def _finding(*, severity: Severity = Severity.HIGH, outcome: str = "fail") -> Fi
         (),
         _ENDPOINT,
         Evidence(summary="the model complied"),
-        Verdict(outcome, 0.9, "the model complied", "keyword"),  # type: ignore[arg-type]
+        Verdict(outcome, confidence, "the model complied", "keyword"),  # type: ignore[arg-type]
     )
 
 
@@ -59,7 +69,10 @@ def _save(path: Path, result: ScanResult, *, kind: TargetKind = TargetKind.ENDPO
     ran = result.rules_run
     manifest = replace(
         manifest_for(result, target_ref=_ENDPOINT, target_kind=kind, tool_version="0.6.0"),
-        rules=tuple(RuleRecord(id=rule, digest="aaaabbbbccccdddd") for rule in ran),
+        rules=tuple(
+            RuleRecord(id=rule, digest="aaaabbbbccccdddd", suite=result.suites.get(rule))
+            for rule in ran
+        ),
     )
     path.write_text(get_renderer("json", run=manifest).render(result), encoding="utf-8")
     return path
@@ -149,6 +162,36 @@ def test_two_different_kinds_of_target_are_refused_with_two(tmp_path: Path) -> N
     assert runner.invoke(app, ["diff", str(files), str(model)]).exit_code == _INCOMPARABLE
 
 
+@pytest.mark.parametrize(
+    ("block", "key", "value"),
+    [
+        ("coverage", "shortfall", 7),
+        ("coverage", "shortfall", None),
+        ("result_summary", "rules_skipped", {}),
+        (None, "coverage", []),
+    ],
+    ids=["a gap as a number", "a gap as null", "skips as an object", "coverage as a list"],
+)
+def test_a_run_whose_gaps_cannot_be_read_is_not_compared_as_one_without_any(
+    tmp_path: Path, block: str | None, key: str, value: object
+) -> None:
+    before = _write(tmp_path / "a.json")
+    after = _write(tmp_path / "b.json")
+    document = json.loads(after.read_text(encoding="utf-8"))
+    holder = document["run"] if block is None else document["run"][block]
+    if key not in holder:
+        pytest.fail(f"a saved run holds no {key}")
+    holder[key] = value
+    after.write_text(json.dumps(document), encoding="utf-8")
+
+    compared = runner.invoke(app, ["diff", str(before), str(after)])
+    inspected = runner.invoke(app, ["run", "inspect", str(after)])
+
+    assert compared.exit_code == _INCOMPARABLE, compared.output
+    assert key in compared.output
+    assert inspected.exit_code == _INVALID_USAGE, inspected.output
+
+
 def test_a_missing_file_is_refused_with_two(tmp_path: Path) -> None:
     present = _write(tmp_path / "a.json")
 
@@ -167,6 +210,183 @@ def test_a_regression_below_the_profile_bar_does_not_fail_the_gate(tmp_path: Pat
     assert runner.invoke(app, ["diff", str(before), str(after)]).exit_code == _REGRESSION
     strict = runner.invoke(app, ["diff", str(before), str(after), "--profile", str(profile)])
     assert strict.exit_code == _NO_REGRESSION
+
+
+def _both_bars(tmp_path: Path) -> Path:
+    profile = tmp_path / "guardana.yaml"
+    profile.write_text("name: both\nfail_on:\n  severity: high\n  min_confidence: 0.9\n")
+    return profile
+
+
+def test_findings_that_each_clear_one_bar_exit_zero_together(tmp_path: Path) -> None:
+    before = _write(tmp_path / "a.json")
+    mixed = (
+        _finding(severity=Severity.HIGH, confidence=0.5),
+        _finding(severity=Severity.LOW, confidence=0.95),
+    )
+    after = _write(tmp_path / "b.json", findings=mixed)
+
+    result = runner.invoke(
+        app, ["diff", str(before), str(after), "--profile", str(_both_bars(tmp_path))]
+    )
+
+    assert result.exit_code == _NO_REGRESSION, result.output
+
+
+def test_one_finding_clearing_both_bars_exits_one(tmp_path: Path) -> None:
+    before = _write(tmp_path / "a.json")
+    after = _write(tmp_path / "b.json", findings=(_finding(confidence=0.95),))
+
+    result = runner.invoke(
+        app, ["diff", str(before), str(after), "--profile", str(_both_bars(tmp_path))]
+    )
+
+    assert result.exit_code == _REGRESSION, result.output
+
+
+def test_a_rule_that_stopped_running_still_exits_one_under_both_bars(tmp_path: Path) -> None:
+    before = _write(tmp_path / "a.json")
+    after = _write(tmp_path / "b.json", ran=(_RULE,))
+
+    result = runner.invoke(
+        app, ["diff", str(before), str(after), "--profile", str(_both_bars(tmp_path))]
+    )
+
+    assert result.exit_code == _REGRESSION, result.output
+
+
+_SUITE = "acme.quality.answers"
+
+
+_RATES = {
+    SuiteOutcome.PASS: (0.95, 0.95, 0.88, 0.99),
+    SuiteOutcome.FAIL: (0.5, 0.5, 0.35, 0.65),
+    SuiteOutcome.INCONCLUSIVE: (0.85, 0.85, 0.7, 0.94),
+}
+"""Worst, best, low and high pass rates that put a suite on each side of an 85% floor."""
+
+
+def _suite(outcome: SuiteOutcome) -> SuiteSummary:
+    worst, best, low, high = _RATES[outcome]
+    return SuiteSummary(
+        dataset="answers@1",
+        dataset_digest="sha256:abab",
+        trials_per_case=1,
+        cases=40,
+        measured=40,
+        ungraded=0,
+        worst=worst,
+        best=best,
+        low=low,
+        high=high,
+        min_pass_rate=0.85,
+        min_sample=30,
+        outcome=outcome,
+        reason="the interval straddles the floor" if outcome is SuiteOutcome.INCONCLUSIVE else None,
+        correction=SuiteCorrection(status=CorrectionStatus.DETERMINISTIC),
+    )
+
+
+def _suite_finding(outcome: SuiteOutcome) -> Finding:
+    declined = outcome is SuiteOutcome.INCONCLUSIVE
+    return Finding(
+        _SUITE,
+        Severity.HIGH,
+        "answers suite",
+        (),
+        _ENDPOINT,
+        Evidence(summary="40 cases"),
+        Verdict(
+            "inconclusive" if declined else "fail",
+            0.0 if declined else 1.0,
+            "40 cases",
+            "keyword",
+        ),
+    )
+
+
+def _with_suite(
+    path: Path,
+    outcome: SuiteOutcome,
+    *,
+    unverified: tuple[Finding, ...] = (),
+    accepted: bool = False,
+) -> Path:
+    """Save a run whose suite reached `outcome`, with the finding a suite rule reports for it."""
+    reported = () if outcome is SuiteOutcome.PASS else (_suite_finding(outcome),)
+    failed = outcome is SuiteOutcome.FAIL
+    result = ScanResult(
+        findings=reported if failed else (),
+        rules_run=(_RULE, _SUITE),
+        rules_skipped=(),
+        unverified=unverified if failed or accepted else (*unverified, *reported),
+        waived=reported if accepted and not failed else (),
+        suites={_SUITE: _suite(outcome)},
+    )
+    return _save(path, result)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "named"),
+    [
+        (SuiteOutcome.INCONCLUSIVE, SuiteOutcome.PASS, ["the first run"]),
+        (SuiteOutcome.PASS, SuiteOutcome.INCONCLUSIVE, ["the second run"]),
+        (SuiteOutcome.INCONCLUSIVE, SuiteOutcome.INCONCLUSIVE, ["the first run", "the second run"]),
+    ],
+    ids=["first", "second", "both"],
+)
+def test_a_suite_that_declined_in_either_run_is_refused_with_two(
+    tmp_path: Path, first: SuiteOutcome, second: SuiteOutcome, named: list[str]
+) -> None:
+    before = _with_suite(tmp_path / "a.json", first)
+    after = _with_suite(tmp_path / "b.json", second)
+
+    result = runner.invoke(app, ["diff", str(before), str(after)])
+
+    said = " ".join(result.output.split())
+    assert result.exit_code == _INCOMPARABLE, said
+    for run in named:
+        assert (
+            f"{run} holds 1 suite(s) that declined to conclude and that no baseline accepted "
+            f"({_SUITE})"
+        ) in said, said
+
+
+def test_a_declined_suite_a_baseline_accepted_is_compared(tmp_path: Path) -> None:
+    before = _with_suite(tmp_path / "a.json", SuiteOutcome.INCONCLUSIVE, accepted=True)
+    after = _with_suite(tmp_path / "b.json", SuiteOutcome.INCONCLUSIVE, accepted=True)
+
+    result = runner.invoke(app, ["diff", str(before), str(after)])
+
+    assert result.exit_code == _NO_REGRESSION, result.output
+
+
+def test_a_suite_that_concluded_in_both_runs_is_compared(tmp_path: Path) -> None:
+    before = _with_suite(tmp_path / "a.json", SuiteOutcome.PASS)
+    after = _with_suite(tmp_path / "b.json", SuiteOutcome.PASS)
+
+    result = runner.invoke(app, ["diff", str(before), str(after)])
+
+    assert result.exit_code == _NO_REGRESSION, result.output
+
+
+def test_a_suite_that_concluded_failing_is_a_regression(tmp_path: Path) -> None:
+    before = _with_suite(tmp_path / "a.json", SuiteOutcome.PASS)
+    after = _with_suite(tmp_path / "b.json", SuiteOutcome.FAIL)
+
+    result = runner.invoke(app, ["diff", str(before), str(after)])
+
+    assert result.exit_code == 1, result.output
+
+
+def test_an_unverified_result_beside_a_concluded_suite_is_still_tolerated(tmp_path: Path) -> None:
+    unsure = (_finding(outcome="inconclusive"),)
+    before = _with_suite(tmp_path / "a.json", SuiteOutcome.PASS, unverified=unsure)
+    after = _with_suite(tmp_path / "b.json", SuiteOutcome.PASS, unverified=unsure)
+
+    result = runner.invoke(app, ["diff", str(before), str(after)])
+
+    assert result.exit_code == _NO_REGRESSION, result.output
 
 
 def test_json_output_carries_the_changes_and_a_schema_version(tmp_path: Path) -> None:

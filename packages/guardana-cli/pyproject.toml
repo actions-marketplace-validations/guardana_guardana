@@ -1,6 +1,6 @@
 [project]
 name = "guardana-cli"
-version = "1.0.0"
+version = "1.9.1"
 description = "Guardana command-line interface: scan, probe, monitor, init, rules, new-rule."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -32,6 +32,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: Apache Software License",
     "Topic :: Security",
     "Intended Audience :: Developers",
@@ -42,11 +43,11 @@ classifiers = [
 # only there transitively is one a dependant can remove without anybody noticing
 # until a clean install fails.
 dependencies = [
-    "guardana-core==1.0.0",
-    "guardana-rules==1.0.0",
-    "guardana-report==1.0.0",
-    "typer>=0.27.3",
-    "pyyaml>=6.0",
+    "guardana-core==1.9.1",
+    "guardana-rules==1.9.1",
+    "guardana-report==1.9.1",
+    "typer>=0.27.3,<0.29",
+    "pyyaml>=6.0.5",
 ]
 
 [project.urls]
@@ -62,7 +63,7 @@ guardana = "guardana.cli.main:main"
 [build-system]
 # Exact, so a rebuild from the tag uses the backend the release used
 # (`scripts/reproduce_release.py` compares the two byte for byte).
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

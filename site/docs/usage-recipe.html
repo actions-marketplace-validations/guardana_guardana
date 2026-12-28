@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/usage-recipe">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -211,7 +219,9 @@ to send anything when a pin moved, runs otherwise, and writes one directory a re
 guardana recipe lock --check         # in CI: fail when a pin moved, without writing
 guardana recipe run                  # check the pins, run, write the artifact directory
 </code></pre>
-<p>Each command reads <code>./guardana-recipe.yaml</code> unless you name another recipe file.</p>
+<p>Each command reads <code>./guardana-recipe.yaml</code> unless you name another recipe file. A recipe file
+cannot have the name of a file the run writes, as listed under the artifact table, or, for the
+lock, <code>guardana-recipe.lock.yaml</code>. The command exits <code>3</code> for such a name.</p>
 <h2 id="the-recipe">The recipe</h2>
 <p>You write the recipe; Guardana never rewrites it.</p>
 <pre><code class="language-yaml">schema_version: 1
@@ -372,19 +382,28 @@ recipe's own lock file and output directory when the recipe sits inside the dire
 <code>recipe lock</code> and <code>recipe run</code> write them. Symlinks are followed, so a linked file is pinned
 by what it holds, and a linked directory is also pinned by where it points, so retargeting it
 changes the pin. The <code>.pth</code> files and setuptools <code>__editable__…finder.py</code> modules the
-install's <code>RECORD</code> lists are read first: a path they add or map outside the directory, or
-into a directory the tree pin leaves out (such as <code>build/</code>, where a setuptools strict
-editable install maps its packages, <code>.venv/</code> or <code>*.egg-info/</code>), is code the pin would not
-cover, so the distribution stays unpinned. A finder is read only when it is the template a
-setuptools release 64.0.0 through 84.0.0 writes, with nothing but its mapping, namespaces
-and own name filled in, and the mapping and namespaces as absolute paths; a <code>.pth</code> file
-imports the finder, which runs all of it, so a finder with any other code leaves the
-distribution unpinned, and one from a later setuptools whose template differs does too,
-with that reason. A <code>.pth</code> file is read as UTF-8 as <code>site</code> reads it, past a byte order
-mark; setuptools writes it in the locale's encoding, so under a locale that is not UTF-8
-a <code>.pth</code> file naming a path outside ASCII cannot be read and leaves the distribution
-unpinned. Otherwise each is also pinned by its content and each package
-and path it maps, relative to the directory. Where they name the directory's absolute path,
+install's <code>RECORD</code> lists are read first: a path they add or map outside the directory, or into
+a directory the tree pin leaves out (such as <code>build/</code>, where a setuptools strict editable
+install maps its packages, <code>.venv/</code> or <code>*.egg-info/</code>), is code the pin would not cover, so the
+distribution stays unpinned. For paths in <code>.pth</code> files, Guardana removes <code>..</code> steps before
+following symlinks, as Python's <code>site</code> does, and follows setuptools finder paths as written,
+as Python's import system does. A finder is read only when it is the template a setuptools
+release 64.0.0 through 84.0.0 writes, with nothing but its mapping, namespaces and own name
+filled in, and the mapping and namespaces as absolute paths; a <code>.pth</code> file imports the finder,
+which runs all of it, so a finder with any other code leaves the distribution unpinned, and
+one from a later setuptools whose template differs does too, with that reason. Python 3.11 and
+Python 3.12 before 3.12.4 read <code>.pth</code> files using the locale's encoding (for example, cp1252
+on Windows) and treat a byte order mark as part of the first line, so the same bytes can
+import a different module or name a different directory. Guardana leaves the distribution
+unpinned if its <code>.pth</code> file contains any character outside ASCII, including a byte order mark,
+or if the file cannot be read as UTF-8. Since setuptools writes <code>.pth</code> files in the locale's
+encoding, an editable install whose <code>.pth</code> file names a project path with a character outside
+ASCII stays unpinned. A <code>.pth</code> file also leaves the distribution unpinned if it contains a
+vertical tab, a form feed, <code>\x1c</code>, <code>\x1d</code>, <code>\x1e</code>, <code>\x85</code>, <code>U+2028</code> or <code>U+2029</code> because Python
+3.12.4 and later also end lines at these characters, while Python 3.11 and Python 3.12 before
+3.12.4 end lines only at a newline and execute a line starting with <code>import </code> whole. Otherwise
+each is also pinned by its content and each package and path it maps, relative to the
+directory. Where they name the directory's absolute path,
 followed by a path separator, a quote or a line end, that path is pinned as a placeholder,
 so moving the project and installing it editable again keeps the pin; a <code>.pth</code> line written
 relative to the environment is pinned as written, so it moves with the environment. An
@@ -439,16 +458,16 @@ path) has its generated scripts hashed too, so its pin can differ by installer.<
 </ul>
 <p>A distribution stays under <code>unpinned</code>, with the reason, when it holds more than 20,000 files or
 256 MiB (an editable install's <code>.pth</code> files and finders count toward both), when one of those
-<code>.pth</code> files or finders is larger than 64 KiB, when a symlink leads outside its directory, when
-a file in its editable directory is not a regular file (a FIFO, a device, a socket) or changes
-between the listing of the directory and its hashing, when its editable install loads code
-from outside its directory or maps its packages in a way Guardana cannot read, when it has no
-<code>RECORD</code> to read, when its <code>RECORD</code> lists an entry inside the install root without a hash, or
-when a file it installed outside the install root cannot be read or is not a regular file (a
-FIFO, a device, a socket). <code>unpinned</code> maps each
-<code>rule:&lt;id&gt;</code>, <code>evaluator:&lt;id&gt;</code> and <code>target:&lt;scheme&gt;</code> it registers — or <code>distribution:&lt;name&gt;</code>
-when it registers none of them — to that reason. <code>recipe run</code> computes the lock again on every
-run, so it hashes each editable tree again, within the same bounds.</p>
+<code>.pth</code> files or finders is larger than 64 KiB, when a symlink leads outside its directory or
+cannot be read, when a file in its editable directory is not a regular file (a FIFO, a device,
+a socket) or changes between the listing of the directory and its hashing, when its editable
+install loads code from outside its directory or maps its packages in a way Guardana cannot
+read, when it has no <code>RECORD</code> to read, when its <code>RECORD</code> lists an entry inside the install root
+without a hash, or when a file it installed outside the install root cannot be read or is not a
+regular file (a FIFO, a device, a socket). <code>unpinned</code> maps each <code>rule:&lt;id&gt;</code>, <code>evaluator:&lt;id&gt;</code>
+and <code>target:&lt;scheme&gt;</code> it registers — or <code>distribution:&lt;name&gt;</code> when it registers none of them —
+to that reason. <code>recipe run</code> computes the lock again on every run, so it hashes each editable
+tree again, within the same bounds.</p>
 <p>A lock written before <code>sources</code> existed (schema 1) is still read, with no <code>sources</code>; compared
 with the current configuration it drifts <code>source_added</code> for each distribution the lock now
 pins, beside the <code>guardana_changed</code> an upgrade brings. Run <code>guardana recipe lock</code> again.</p>
@@ -558,8 +577,9 @@ error (&quot;the run did not finish&quot;) and a <code>report.txt</code> saying 
 the directory whole. An interrupted run leaves the placeholder; a refused run writes the
 refusal into the same two files; a run its target stopped part-way replaces it with the
 partial run and exits <code>4</code>. A CI step that uploads the directory after such a run
-does not show an earlier run's green. Exceptions are the refusals below that must not
-rewrite an input.</p>
+does not show an earlier run's green. Exceptions are the refusals below that must not rewrite an input and cases where the
+directory cannot be written before the run starts, in which case the error says that an
+earlier run's files remain in the directory.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -594,18 +614,25 @@ rewrite an input.</p>
 </tr>
 </tbody>
 </table></div>
-<p>An existing directory holding a file that <code>guardana-artifact.json</code> does not list is refused, never deleted. A recipe that names a file inside its own <code>output.directory</code> is refused with exit <code>3</code> before anything is sent. The directory is marked refused in place: <code>junit.xml</code>, <code>report.txt</code> and <code>guardana-artifact.json</code> say so; the earlier run's other files are removed, and the files the recipe names stay. A file the recipe names is never rewritten, even to mark it refused: when the recipe names <code>guardana-artifact.json</code> itself, the marker stays as it was, the reports it does not name turn red, and stderr says so. A recipe that cannot be read marks the earlier artifact refused in the directory it names, or in <code>guardana-artifact</code> beside it when even that cannot be read, and treats every string it holds as a file it may name, so none of those is rewritten. When the files the recipe names include the marker and both reports, nothing in the directory can turn red: the marker may still say <code>complete</code>, and only the exit code and stderr report the refusal. It removes only that run's <code>run.json</code> and creates none. A recipe that does not parse at all leaves the artifact as it is and warns that it still holds an earlier run's files. A recipe so broken that it no longer names its directory can leave an earlier run in a custom directory, so treat the command's exit code as the verdict, not the directory alone. A
+<p>An existing directory holding a file that <code>guardana-artifact.json</code> does not list is refused, never deleted. The index must be one this version writes, a regular file of at most 1 MiB that is not a link and contains exactly <code>schema_version</code> set to <code>1</code>, <code>status</code> set to <code>incomplete</code>, <code>refused</code> or <code>complete</code>, and <code>files</code>, a list of file names in that directory. A folder is refused even if listed. If the check fails, <code>guardana recipe run</code> exits <code>3</code> before sending anything and leaves the directory untouched. Move the directory or choose another <code>output.directory</code> in the recipe. If files appear during a run or another directory takes its place, the old directory is kept beside the new one under <code>.guardana-artifact.old.</code> with a random ending. A warning names it. The new directory holds only the run's files, and the run keeps its exit code.</p>
+<p>If <code>guardana recipe run</code> cannot write the artifact directory, it reports <code>error: could not write ...</code> and exits <code>3</code>. If the write fails before the run starts, nothing is sent and the error says if the directory still holds an earlier run's files. If it fails at the end, the report is still shown and the directory still says the run did not finish. If the files were written but could not be put in place, Guardana keeps them beside the directory under a name starting with <code>.guardana-artifact.</code> and ending in a random suffix, and the error gives the path. Use the exit code for the verdict, not the directory.</p>
+<p>A recipe that names a file inside its own <code>output.directory</code> is refused with exit <code>3</code> before anything is sent. The directory is marked refused in place: <code>junit.xml</code>, <code>report.txt</code> and <code>guardana-artifact.json</code> say so; the earlier run's other files are removed, and the files the recipe names stay. A file the recipe names is never rewritten, even to mark it refused: when the recipe names <code>guardana-artifact.json</code> itself, the marker stays as it was, the reports it does not name turn red, and stderr says so. A recipe that cannot be read marks the earlier artifact refused in the directory it names, or in <code>guardana-artifact</code> beside it when even that cannot be read, and treats every string it holds as a file it may name, so none of those is rewritten. When the files the recipe names include the marker and both reports, nothing in the directory can turn red: the marker may still say <code>complete</code>, and only the exit code and stderr report the refusal. It removes only that run's <code>run.json</code> and creates none. A recipe that does not parse at all leaves the artifact as it is and warns that it still holds an earlier run's files. A recipe so broken that it no longer names its directory can leave an earlier run in a custom directory, so treat the command's exit code as the verdict, not the directory alone. A
 profile that keeps exchanges without <code>output.exchanges: true</code> is refused: a CI artifact is a
 copy of your application's replies that nobody controls.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/usage-recipe.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/usage-recipe.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

@@ -52,11 +52,11 @@ Or as a container, where the same three commands are three `docker run`s:
 
 ```bash
 docker run --rm -e GUARDANA_DATABASE_URL="$GUARDANA_DATABASE_URL" \
-  ghcr.io/guardana/guardana-collector:1.0 migrate
+  ghcr.io/guardana/guardana-collector:1.9 migrate
 docker run --rm -e GUARDANA_DATABASE_URL="$GUARDANA_DATABASE_URL" \
-  ghcr.io/guardana/guardana-collector:1.0 bootstrap --org acme --project web
+  ghcr.io/guardana/guardana-collector:1.9 bootstrap --org acme --project web
 docker run -d -p 8000:8000 -e GUARDANA_DATABASE_URL="$GUARDANA_DATABASE_URL" \
-  ghcr.io/guardana/guardana-collector:1.0
+  ghcr.io/guardana/guardana-collector:1.9
 ```
 
 The image's default command is `serve --host 0.0.0.0 --port 8000`, and it does
@@ -165,11 +165,17 @@ and the identity is the rule plus the path — so counting rows would answer "ho
 often was this printed" while the column claims to answer the other question. A
 finding a single scan reported three times reads `1 runs`.
 
-**A retried job is stored once.** The same run id in the same project and environment is accepted
-with `200` and `"duplicate": true`, keeping the first submission whatever the retry
-holds: a retry is not a failure and must not turn a pipeline red, and counting it twice
-would make a regression answer from a duplicate. An agent older than 0.9 sends no run id,
-identifies nothing, and is stored every time — which is honest, not clever.
+**A retried job is stored once.** A retry with the same run id in the same project and
+environment whose content matches the stored run is accepted with `200`,
+`"duplicate": true` and `"compared": true`: a retry is not a failure and must not turn a
+pipeline red, and counting it twice would make a regression answer from a duplicate.
+A retry whose content differs is refused with `409`, with the detail naming the run,
+and nothing is stored. Content is compared as stored: after redaction and environment
+labelling. A run stored before the collector kept content digests (migration `0009`)
+cannot be compared: its retry is accepted as a duplicate with `"compared": false`.
+The CLI warns, naming the run, and the submission counts as delivered.
+An agent older than 0.9 sends no run id, identifies nothing, and is stored every time —
+which is honest, not clever.
 
 ## Triage: what somebody decided about a finding
 
@@ -369,7 +375,7 @@ submissions *and* the keys first and raises rather than doing it.
 
 `POST /findings` redacts recognisable secrets with engine patterns and `[redacted:<label>:<12 hex digits>]`; a value reaching past a recognised key becomes one placeholder with it; placeholders the engine writes remain unchanged. Redacted fields: `source`; every finding and unverified result's title, target reference, evidence summary/detail and verdict rationale; every error's source, stage and reason; the missing items of every skipped rule. Ids, identity, rule ids, taxonomy, evaluator ids, run summary and declared deployment fields remain as sent (deployment fields are operator declarations; see the privacy guide).
 
-Post-redaction overflow (4,096 characters: `source`/error sources; 65,536: other text fields) returns `422`; nothing is stored. A v8 envelope without `findings`, `unverified`, `errors` or `summary` also returns `422`, naming the missing field.
+Post-redaction overflow (4,096 characters: `source`/error sources; 65,536: other text fields) returns `422`; nothing is stored. A v8 envelope without `findings`, `unverified`, `errors` or `summary` returns `422`, naming the missing field. `summary` must be a non-null object containing `rules_run`, `rules_executed`, `rules_skipped`, `max_severity`, `unverified` and `errors`. A null summary returns `422` at `summary`. A missing summary field returns `422` at `summary.<field>` with "Field required". An explicit `null` for `max_severity` is valid. The collector stores nothing when it rejects the envelope.
 
 Across accepted envelope versions, published-schema violations return `422`, one error entry (`loc`, `msg`, `input`) per value: severity outside exact-case `INFO`/`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`; verdict outcome outside `pass`/`fail`/`inconclusive`; confidence outside [0,1] or nonfinite; negative counts; negative/infinite wall time; gate outside `pass`/`fail`/`indeterminate`; evidence mode outside `metadata_only`/`redacted`/`full`; a skip reason outside `missing_capability`/`unsafe_mode`/`not_applicable`/`not_recorded`/`not_offered`; an identity that is present but not `sha256:` followed by 64 lower-case hex digits. Permitted `null` remains accepted.
 
@@ -528,13 +534,28 @@ project for years. The response says which: `window.limit` is the bound, and
 `window.complete` is `false` when older submissions exist that the totals leave
 out. `guardana-collector run list --limit N` still lists the older runs.
 
+The list of sources with only older submissions and its completeness flag are
+`window.sources_outside` and `window.sources_outside_complete`
+(`Added in Guardana 1.7.0`). The list is sorted by name and is empty when
+`window.complete` is `true`. A source that has never submitted appears in neither
+`by_source` nor `window.sources_outside`. The flag is `false` when the collector
+stops at its limit of checking the first 1,000 source names in name order, so the
+list may omit some sources. The list names only sources the same key can already
+read: the key's project and, for a pinned key, only its environment. An unpinned
+key's list covers every environment in the project, including runs that declared
+none.
+
 `/stats` also counts what runs did not check. `totals.skipped` counts rules skipped
 for any reason except `not_applicable`. A bare rule id from an agent older than skip
-reasons also counts because it gives no reason. `by_gate` counts submissions per
+reasons also counts because it gives no reason. A run that names no rule it ran or
+skipped adds nothing to `totals.skipped`; it is counted in
+`totals.coverage_not_recorded`. It was sent without a `summary`, or its profile left no
+rule to run. `by_gate` counts submissions per
 recorded gate, using `not_recorded` when a run sent none. Each `by_source` row carries
-its `skipped` count and its newest run's `gate` (`null` when that run sent none).
-The page gives skipped checks and indeterminate gates their own tiles and lists
-each beside the findings. A run with a skipped check or an undecided gate therefore
+its `skipped` and `coverage_not_recorded` counts and its newest run's `gate` (`null`
+when that run sent none). The page gives skipped checks and indeterminate gates their
+own tiles, says how many runs named no rule, and lists each beside the
+findings. A run with a skipped check, no named rule or an undecided gate therefore
 never reads as "No findings".
 
 `GET /stats` responds only while the dashboard is mounted, to a read key or a signed-in
@@ -547,10 +568,10 @@ curl -s -H "Authorization: Bearer $READ_KEY" https://collector.example.com/stats
 | Key | What it holds |
 |---|---|
 | `window` | `{limit, complete}`: the bound, `1000`, and whether every submission fitted inside it |
-| `totals` | `{submissions, sources, findings, unverified, errors, skipped}` over the window. `submissions` counts submissions and `sources` distinct sources; `findings`, `unverified` and `errors` count entries; `skipped` counts skipped rules whose reason is not `not_applicable` |
+| `totals` | `{submissions, sources, findings, unverified, errors, skipped, coverage_not_recorded}` over the window. `submissions` counts submissions and `sources` distinct sources; `findings`, `unverified` and `errors` count entries; `skipped` counts skipped rules whose reason is not `not_applicable`; `coverage_not_recorded` counts runs that named no rule they ran or skipped (`Added in Guardana 1.8.0`) |
 | `by_severity` | findings per severity name |
 | `by_gate` | submissions per recorded gate, with `not_recorded` for a run that sent none |
-| `by_source` | one row per source, most findings first: `{source, findings, unverified, errors, skipped, gate, worst_severity, last_seen}`; `gate` is the newest run's |
+| `by_source` | one row per source, most findings first: `{source, findings, unverified, errors, skipped, coverage_not_recorded, gate, worst_severity, last_seen}`; `gate` is the newest run's |
 | `by_rule` | the 10 rules with the most findings, as `{rule_id, count}` |
 | `series` | up to 24 equal time buckets across the window, each `{t, findings, unverified, errors}`; empty when nothing is stored |
 
@@ -577,7 +598,7 @@ toy configuration and none for the real one.
 
 The optional collector stores and serves results submitted by Guardana runs. It starts no scan, probe or other job. Runs execute where Guardana runs (the CLI, CI, the Python API), and the CLI submits them with `--reporter server://<collector URL>`.
 
-`/openapi.json` lists routes, key permissions and refusals: `401` for a missing or unaccepted key, `403` for insufficient permission, and `503` when the database cannot be reached to check the key.
+`/openapi.json` lists routes, key permissions and refusals: `401` for a missing or unaccepted key, `403` for insufficient permission, `409` when `POST /findings` names a run already stored, in that project and environment, with different content, and `503` when the database cannot be reached to check the key.
 
 The collector serves no interactive API viewer because FastAPI's default viewers load scripts, styles and fonts from third-party hosts. `/docs`, `/redoc` and `/docs/oauth2-redirect` return `404`. To browse the API, download the document (`curl --fail --show-error "$COLLECTOR_URL/openapi.json" -o openapi.json`) and open it in an OpenAPI viewer installed on your machine.
 
@@ -596,7 +617,7 @@ Send keys as `Authorization: Bearer <key>`. Read routes also accept the `guardan
 
 With `GUARDANA_ALLOW_UNAUTHENTICATED=1`, no route requires a key and the OpenAPI document declares no security requirement.
 
-`--reporter` sends the whole versioned envelope: gate, run id and findings. Its schema is [`schemas/collector-envelope-v8.schema.json`](../schemas/collector-envelope-v8.schema.json).
+`--reporter` sends the whole versioned envelope: gate, run id and findings. Its schema is [`schemas/collector-envelope-v8.schema.json`](../schemas/collector-envelope-v8.schema.json). The envelope is [smaller than the saved run](#what-the-envelope-leaves-out), so keep the run and its inputs too: see the [evidence checklist](adopt-guardana.md#evidence-checklist).
 
 This example posts a hand-written synthetic envelope to show its shape:
 
@@ -670,10 +691,11 @@ no version describes.
 **A Postgres advisory lock covers the whole run**, so two replicas starting
 together cannot both apply the same version.
 
-### Four things the runner refuses
+### Five things the runner refuses
 
 | Refused | Why |
 |---|---|
+| an installation with a migration file missing | the installation is incomplete, and a database without that change would look current; with no files at all, an empty database would. `migrate` and `status` exit `1` and `/readyz` answers `503`. Reinstall `guardana-server` |
 | a migration edited after it was applied | two databases now disagree about what version four *is*, and nothing else would ever notice. The checksum is recorded when it is applied and checked every time after. Add a new migration instead |
 | a migration numbered below the highest applied one | a rebase accident. Applying only what comes after would skip it on that database forever, while every other database has it |
 | a database holding a migration this build does not ship | it was written by a newer Guardana, and an older collector would write rows the newer schema does not describe |
@@ -707,7 +729,9 @@ as the other, and the ephemeral one is the one that forgets.
 `guardana-collector migrate` is the supported path. `GUARDANA_MIGRATE_ON_START=1`
 makes the server migrate before serving, which is what a single-node Docker
 Compose wants and what a rolling deploy should not have: migrating on boot means
-two versions of the code briefly run against one schema.
+two versions of the code briefly run against one schema. A migration that builds an
+index, such as `0010`, blocks writes to stored submissions until the index is built,
+so on a large collector apply it when ingest can wait.
 
 ## Running one locally
 
@@ -735,9 +759,13 @@ page, no database, no organization and no key.
 
 A submission counts as delivered only when the collector answers with its own
 acknowledgement — a JSON object whose `status` is `ok`, with an integer `stored` and a
-boolean `duplicate`, which every collector that accepts envelope 8 sends. Any other `2xx`,
-from a proxy, a health check or another service at the collector's address, is
-`could not submit to reporter: the response was not a collector acknowledgement`.
+boolean `duplicate`, which every collector that accepts envelope 8 sends. The
+acknowledgement also carries `compared`, `true` when a duplicate's content matched the
+stored run, `false` when the stored run predates content digests, and `null` for a new
+run; delivery does not depend on it. Only `false` on a duplicate produces a warning.
+An acknowledgement without the field, from an older collector, produces none.
+Any other `2xx`, from a proxy, a health check or
+another service at the collector's address, is `could not submit to reporter: the response was not a collector acknowledgement`.
 
 By default a collector that is unreachable or does not acknowledge never changes a gate's
 exit code — the scan already ran and its verdict stands on its own. A collector that

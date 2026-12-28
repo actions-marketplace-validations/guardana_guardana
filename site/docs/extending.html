@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/extending">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -308,6 +316,10 @@ only for a rule that grades in its own code and stamps verdicts with its own id,
 <tr>
 <td><code>raise NotOffered(detail, missing=(...))</code></td>
 <td>From <code>guardana.core.rule</code>: the rule found, while it ran, that the target does not offer what it examines. Raised before the rule yields anything, the run records it as skipped <code>not_offered</code>, a coverage gap <code>fail_on_skipped</code> refuses, and <code>rule test</code> reports the sample as <code>not_offered</code>; raised after, it is an error of the rule. See <a href="writing-rules.html">writing rules</a>.</td>
+</tr>
+<tr>
+<td><code>raise NotApplicable(detail)</code></td>
+<td>From <code>guardana.core.rule</code>: the rule found, while it ran, that the target holds nothing of the kind it grades, such as a protocol revision without the field the rule reads. Raised before the rule yields anything, the run records it as skipped <code>not_applicable</code>, as for <code>not_applicable_to</code>: not a coverage gap, so <code>fail_on_skipped</code> does not refuse it; <code>rule test</code> reports the sample as <code>not_applicable</code>; raised after, it is an error of the rule. See <a href="writing-rules.html">writing rules</a>.</td>
 </tr>
 <tr>
 <td><code>RuleFixture.rule</code></td>
@@ -536,7 +548,7 @@ from typing import Self
 
 from guardana.core import LocatorError
 from guardana.core.source import PythonSource, UnreadSource, read_source
-from guardana.core.target import Capability, Target, TargetKind
+from guardana.core.target import Capability, Target, TargetKind, file_suffix
 
 class MyTarget(Target):
     kind = TargetKind.ARTIFACT   # ARTIFACT, ENDPOINT or TRACE
@@ -571,13 +583,13 @@ class MyTarget(Target):
         # Suffixes compare in any case: a loader opens `model.PKL` like `model.pkl`.
         wanted = None if suffixes is None else {suffix.lower() for suffix in suffixes}
         for path in sorted(p for p in self._root.rglob(&quot;*&quot;) if p.is_file()):
-            if wanted is None or path.suffix.lower() in wanted:
+            if wanted is None or file_suffix(path.name).lower() in wanted:
                 yield path
 
     def python_source(self, path: Path) -&gt; PythonSource | None:
         # Cache this: every rule that inspects Python asks through here, so a
         # target that re-reads per call turns a linear scan into a quadratic one.
-        if path.suffix.lower() != &quot;.py&quot;:
+        if file_suffix(path.name).lower() != &quot;.py&quot;:
             return None
         if path not in self._sources:
             result = read_source(path)
@@ -599,7 +611,14 @@ when a ref contains a URL, build it with <code>guardana.core.target.display_url<
 drops userinfo and the fragment and replaces a query with a digest placeholder, and
 never put a credential in it any other way. The digest keeps two targets that differ
 only by a query apart; it does not hide a short or guessable value.</p>
-<p><code>read_source</code> and <code>display_url</code> sit outside the <a href="compatibility.html#the-supported-surface">supported surface</a>, unlike <code>PythonSource</code> and <code>UnreadSource</code>: a minor release may change them, so pin <code>guardana-core</code> to a minor while your target imports them.</p>
+<p>Filter files by <code>file_suffix(path.name).lower()</code> (<code>Added in Guardana 1.9.0</code>).
+Import <code>file_suffix</code> from <code>guardana.core.target</code>. It returns the last suffix and
+preserves its case.</p>
+<p>On Python 3.14, <code>path.suffix</code> is <code>.</code> for <code>weights.</code> and empty for <code>..pkl</code>, so a target
+that filters with it hides these files from every rule that asks for files by suffix.
+Rules ask for <code>&quot;&quot;</code> to get files whose names have no suffix, end in a dot or are dotfiles
+such as <code>.pkl</code>.</p>
+<p><code>read_source</code>, <code>display_url</code> and <code>file_suffix</code> are part of the <a href="compatibility.html#the-supported-surface">supported surface</a>, like <code>PythonSource</code> and <code>UnreadSource</code>.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -654,6 +673,21 @@ only by a query apart; it does not hide a short or guessable value.</p>
 <td><code>seeded_data</code></td>
 <td><code>fixtures</code>, <code>ask_as</code></td>
 </tr>
+<tr>
+<td><code>InferenceAccessCheck</code></td>
+<td><code>inference_access</code></td>
+<td><code>access_route</code>, <code>access_route_is_local</code>, <code>check_access</code> (<code>Added in Guardana 1.4.0</code>)</td>
+</tr>
+<tr>
+<td><code>InvalidKeyCheck</code></td>
+<td>none</td>
+<td><code>invalid_key_check</code>, <code>check_invalid_key</code> (<code>Added in Guardana 1.5.0</code>)</td>
+</tr>
+<tr>
+<td><code>OriginCheck</code></td>
+<td><code>origin_check</code></td>
+<td><code>origin_route</code>, <code>origin_route_is_local</code>, <code>check_origin</code> (<code>Added in Guardana 1.6.0</code>)</td>
+</tr>
 </tbody>
 </table></div>
 <p>Built-ins are <code>ArtifactTarget</code> (files: pickles, GGUF, ONNX, ML formats,
@@ -668,11 +702,16 @@ cannot satisfy them rather than crashing.</p>
 what it is: an agent that fronts MCP tools may implement only <code>chat</code> and <code>call_tools</code>.
 Override <code>Target.speaks()</code> to return the <code>WireProtocol</code> values your target speaks
 (<code>CHAT</code>, <code>MCP</code>, <code>A2A</code>, from <code>guardana.core.target</code>). A rule's protocol comes from the
-capabilities it requires (<code>wire_protocols_of</code>: <code>chat</code>, <code>call_tools</code> and
-<code>plant_system_prompt</code> are chat; <code>list_tools</code>, <code>inspect_authorization</code> and <code>registry_entry</code>
+capabilities it requires (<code>wire_protocols_of</code>: <code>chat</code>, <code>call_tools</code>,
+<code>plant_system_prompt</code> and <code>inference_access</code> are chat; <code>list_tools</code>, <code>inspect_authorization</code>, <code>registry_entry</code> and <code>origin_check</code>
 are MCP; <code>inspect_a2a</code> is A2A). A rule whose protocols your target does not speak is
 skipped as <code>not_applicable</code>, which <code>fail_on_skipped</code> and <code>--preset release</code> do not count;
-a capability missing within a protocol it speaks stays a <code>missing_capability</code> gap. A
+a capability missing within a protocol it speaks stays a <code>missing_capability</code> gap, except
+for <code>inference_access</code> and <code>origin_check</code>. A target declares <code>inference_access</code> only when the operator requests the check with
+<code>guardana probe --require-auth</code> or, in Python, <code>EndpointTarget(..., inference_access_check=True)</code> (<code>Added in Guardana 1.4.0</code>).
+In Python, ask for the third request with <code>EndpointTarget(..., inference_access_check=True, inference_key_check=True)</code> (<code>Added in Guardana 1.5.0</code>).
+An HTTP MCP target declares <code>origin_check</code> only when the operator requests it with <code>guardana probe --mcp URL --require-origin-check</code> or, in Python, with <code>McpServerTarget(url, origin_check=True)</code> (<code>Added in Guardana 1.6.0</code>).
+If the target does not declare one of them, a rule that needs it is skipped as <code>not_applicable</code>. A
 protocol one of your target's declared capabilities belongs to is spoken whatever
 <code>speaks()</code> returns: a subclass of <code>EndpointTarget</code> that adds <code>list_tools</code> speaks MCP too,
 and the MCP rules run against it. The default, <code>None</code>, says nothing, and every rule the
@@ -705,19 +744,16 @@ transport can offer tools; one that replaces <code>offer_tools</code> must decla
 <p>For a <code>FileReader</code> it also asks <code>iter_files</code> for the suffixes of up to five of the
 target's own files, in lowercase and in capitals, and fails when a file is left out:
 a target that filters <code>.pkl</code> by exact case hands <code>model.PKL</code> to no rule.
-Point the target at a directory that holds a file, as above: the check samples the
-files the target lists, so over an empty or missing root it has nothing to sample
-and passes without having looked.</p>
+The check samples the files the target lists. If none has a suffix, or the root is
+empty or missing, a conforming target passes with a <code>UserWarning</code> that says &quot;the
+suffix-case check exercised no files&quot; (<code>Added in Guardana 1.7.0</code>). If the target
+also fails the contract, <code>TargetContractError</code> carries the same message as a note
+instead. To supply a sample, point the target at a directory holding a file with a
+suffix that the target lists, as the example above does.</p>
 <p>A file run records every path <code>iter_files()</code> listed, so <code>diff</code> can tell a file that
 left the scan from one that was fixed. A target that applies its own excludes can say
 which by implementing <code>file_scope()</code> (<code>guardana.core.target.scope.ReportsFileScope</code>);
 without it the saved run records its excludes as unknown.</p>
-<blockquote>
-<p>Before 0.22.0 this page promised that a target declaring <code>READ_FILES</code> could run
-the artifact rules unmodified. It could not: every rule asked
-<code>isinstance(target, ArtifactTarget)</code>. The protocols above are what made the
-promise true.</p>
-</blockquote>
 <p><strong><code>guardana.targets</code> is discovered by <code>Registry.discover(trust)</code></strong>, the same way
 as rules and evaluators (see
 <a href="architecture.html#current-entry-point-groups"><code>architecture.md</code></a>): register a
@@ -871,6 +907,12 @@ acts on it (the positive fixture for prompt injection through tool
 output); pair with <code>RefusingTransport</code> for the negative.</li>
 <li><code>FailingTransport</code> — an unreachable endpoint: every call raises the
 given error.</li>
+<li><code>ScriptedAccessTransport</code> — a chat route with scripted replies for requests
+with and without a key. <code>asked</code> records, in order, whether each request
+carried a key. <code>Added in Guardana 1.4.0</code> <code>invalid_key=</code> sets the reply for the
+generated key that cannot be valid and defaults to the <code>credentialed</code> reply.
+<code>Added in Guardana 1.5.0</code> <code>keys</code> records each request's key in order,
+with <code>None</code> for requests without a key. <code>Added in Guardana 1.5.0</code></li>
 <li><code>ScriptedAgentTransport</code> — plays a written agent run: one reply per round
 trip, one script per session, nothing repeated. What a declarative fixture's
 <code>turns:</code> builds, and what a Python fixture uses to script a run by hand.</li>
@@ -945,14 +987,19 @@ which no rule ran — so a format is tried on the runs it most needs to describe
 <code>OutputContractError</code>; what they prove and what they do not is in the
 <a href="conformance-kit.html">conformance kit</a>.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/extending.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/extending.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

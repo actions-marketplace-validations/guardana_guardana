@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/product-status">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -235,12 +243,12 @@ so this page is maintained as carefully as the code.</p>
 </tr>
 <tr>
 <td><code>guardana probe</code></td>
-<td><strong>beta</strong></td>
+<td><strong>stable</strong></td>
 <td>Works against OpenAI-compatible, Ollama, TGI, guarded endpoints, live MCP servers — on both their tool manifest and their authorization surface, and never by calling a tool — and A2A v1 agents, on their card and whom they answer, with reads only. Verdict quality depends on the evaluator you configure.</td>
 </tr>
 <tr>
 <td><code>guardana monitor</code></td>
-<td><strong>beta</strong></td>
+<td><strong>stable</strong></td>
 <td>Scheduled <strong>active</strong> verification. Not passive traffic inspection, not inline.</td>
 </tr>
 <tr>
@@ -255,7 +263,7 @@ so this page is maintained as carefully as the code.</p>
 </tr>
 <tr>
 <td><code>guardana grade</code></td>
-<td><strong>beta</strong></td>
+<td><strong>stable</strong></td>
 <td>Grades a recording — answers you supplied, or the exchanges <code>probe --keep-exchanges</code> kept — with your rules and no target request. MCP and A2A rules are <code>not_applicable</code> on a chat recording; canary and tool rules still skip for a missing capability, and a rule the recording does not answer is skipped as <code>not_recorded</code>.</td>
 </tr>
 <tr>
@@ -265,7 +273,7 @@ so this page is maintained as carefully as the code.</p>
 </tr>
 <tr>
 <td>Quality suites</td>
-<td><strong>beta</strong></td>
+<td><strong>stable</strong></td>
 <td>Gates pass rates on team-supplied versioned datasets, with repeated trials. Judge-graded suites and judge-error correction are <a href="#released-and-experimental">experimental</a>. No numeric aggregate gate or statistical comparison between suite runs.</td>
 </tr>
 <tr>
@@ -279,10 +287,11 @@ so this page is maintained as carefully as the code.</p>
 <code>Verifier.grade</code>, alongside <code>Verifier.scan</code> and <code>Verifier.run</code>. See the
 <a href="python-api.html#run-a-target">Python API</a> for all three entry points.</p>
 <h2 id="released-and-experimental">Released and experimental</h2>
-<p><strong>Released (beta):</strong> Quality suites use the deterministic assessors <code>exact_match</code>, <code>contains</code>, <code>regex</code>, <code>json_valid</code>, and <code>length</code>. They support versioned JSONL datasets (<code>name@version</code>), deterministic sampling (<code>sample: {size, seed}</code>), repeated trials per case, and a suite gate that passes, fails, or declines with <code>min_sample</code>. Runs save a suite summary in the run document and show a Measured block in the human report. JUnit output is available.</p>
+<p><strong>Released (stable):</strong> Quality suites use the deterministic assessors <code>exact_match</code>, <code>contains</code>, <code>regex</code>, <code>json_valid</code>, and <code>length</code>. They support versioned JSONL datasets (<code>name@version</code>), deterministic sampling (<code>sample: {size, seed}</code>), repeated trials per case, and a suite gate that passes, fails, or declines with <code>min_sample</code>. Runs save a suite summary in the run document and show a Measured block in the human report. JUnit output is available.</p>
 <p><strong>Experimental:</strong> Judge-graded suites use <code>answered</code> and <code>reference_judge</code>. Judge-error correction adjusts trial and suite rates using Rogan–Gladen and a calibration recorded on the team's own corpus with <code>guardana calibrate --record</code>. Without a usable calibration, the suite declines; it never passes on an uncorrected judge rate. Experimental behaviour and thresholds are outside the compatibility promise, but saved documents remain versioned and readers continue to support older versions under the persisted-document policy.</p>
-<p><strong>Released (beta):</strong> <a href="usage-recipe.html">repository recipes</a> that pin a team's checks and refuse a run whose pins moved, one set of connection settings across <code>probe</code>, <code>plan probe</code>, <code>target inspect</code>, <code>monitor</code> and every judge, and a tested <a href="providers.html">provider table</a>.</p>
-<p><strong>Released (beta):</strong> MCP checks proven against servers built on the <code>mcp</code> SDK in both revisions, and the A2A checks against agents built on <code>a2a-sdk</code>; a capability a server does not offer is recorded as skipped <code>not_offered</code>, a coverage gap.</p>
+<p><strong>Released (beta):</strong> <a href="usage-recipe.html">repository recipes</a> that pin a team's checks and refuse a run whose pins moved.</p>
+<p><strong>Released (stable):</strong> one set of connection settings across <code>probe</code>, <code>plan probe</code>, <code>target inspect</code>, <code>monitor</code> and every judge, and a tested <a href="providers.html">provider table</a>.</p>
+<p><strong>Released (stable):</strong> MCP checks proven against servers built on the <code>mcp</code> SDK in both revisions, and the A2A checks against agents built on <code>a2a-sdk</code>; a capability a server does not offer is recorded as skipped <code>not_offered</code>, a coverage gap.</p>
 <p><strong>Released (stable):</strong> an installed package adds a format for <code>--format</code> and a reporter for <code>--reporter</code> (<a href="outputs.html">installed outputs</a>), imported only when named, behind the redaction the saved run went through, with a delivery line on every path and exit <code>8</code> when an installed output fails. <code>examples/output_pack</code> is the reference: a CSV export and a Standard Webhooks sender. It is an example to copy, not a published package, and the output contract is versioned by its own <code>output_api</code>. Not supported: diff renderers, binary formats, more than one reporter per run, and installed outputs on <code>monitor</code>, <code>import-observations</code> and <code>recipe run</code>.</p>
 <p><strong>Not released:</strong> The five-user first-run study, the team regression loop and the live retrieval pilot remain open <a href="#adoption-measures">adoption measures</a>; the maintainer-run proofs in the stable-release criteria cover the first run, the regression loop and the retrieval pilot on the reference application.</p>
 <h2 id="stable-release-criteria">Stable-release criteria</h2>
@@ -307,8 +316,8 @@ envelope are a compatibility promise.
 </ul>
 <p>The <a href="https://guardana.dev/notes/release-gate-evidence-1-0-0">release gate evidence note</a> records the evidence on the <code>1.0.0</code> commit; <a href="https://github.com/guardana/guardana/issues/215">#215</a> tracks the items no single test guards.</p>
 <p>The compatibility promise lets a team adopt Guardana, so it cannot wait for adoption; maintainer-run proofs show the paths work, and adoption measures report separately who has used them.</p>
-<p>Six maintainer-run proofs are published as notes. The <a href="https://guardana.dev/notes/clean-install-offline-first-run">clean-install offline first run</a> and <a href="https://guardana.dev/notes/customization-through-published-extension-points">customization through published extension points</a> ran against 1.0.0rc5 from PyPI by the proofs workflow (<a href="https://github.com/guardana/guardana/actions/runs/39424046832">run</a>). First-run Linux and macOS cells passed; all Windows cells passed and are required: there <code>guardana diff</code> displays the Windows path <code>model\weights.pkl</code> as a recorded known difference (<a href="https://github.com/guardana/guardana/issues/167">#167</a>). For customization, the reference pack 0.1.3 installed from PyPI outside the repository passed the conformance kit. The reference pack is published on PyPI, with its wheel and sdist also attached to each GitHub Release. The <a href="https://guardana.dev/notes/retrieval-pilot-poisoned-document-and-tenant-filter">retrieval pilot</a>, <a href="https://guardana.dev/notes/regression-loop-with-a-redacted-regression">regression loop</a> and <a href="https://guardana.dev/notes/collector-recovery-runbooks">collector recovery runbooks</a> passed against 1.0.0rc5 in a later <a href="https://github.com/guardana/guardana/actions/runs/40005613709">workflow run</a>. The pilot distinguished the fixed control from the broken tenant filter and document-obeying model. The regression loop retained a redacted failure through regrading, comparison and promotion with a rewritten question. Recovery covered a database upgrade from 0.41.0, rollback checks and Compose restores in place and onto a new volume, with data read back per tenant. The maintainer recorded the <a href="https://guardana.dev/notes/security-runbook-drill">security runbook drill</a>, covering a made-up report, TestPyPI release and withdrawal, disclosure on paper, and lessons; no real Guardana release was touched.</p>
-<p><a href="https://github.com/guardana/guardana/issues">Issues</a> track work; <a href="https://github.com/guardana/guardana/milestones">milestones</a> group scope. The <code>1.0.1</code> milestone holds compatible corrections to package code that a patch can carry, <code>1.1.0</code> holds behaviour, report-shape and supported-surface changes for the next minor release that a patch cannot carry, and <code>next</code> holds documentation, evidence and process work that ships without a package release.</p>
+<p>Six maintainer-run proofs are published as notes. The <a href="https://guardana.dev/notes/clean-install-offline-first-run">clean-install offline first run</a> and <a href="https://guardana.dev/notes/customization-through-published-extension-points">customization through published extension points</a> ran against 1.2.0 from PyPI by the proofs workflow (<a href="https://github.com/guardana/guardana/actions/runs/42243442503">run</a>). All 12 first-run cells passed across Linux, macOS and Windows; saved runs spell relative file paths with <code>/</code> on every platform (<a href="https://github.com/guardana/guardana/issues/167">#167</a>). For customization, the reference pack 0.1.5 installed from PyPI outside the repository passed the conformance kit. The reference pack is published on PyPI, with its wheel and sdist also attached to each GitHub Release. The <a href="https://guardana.dev/notes/retrieval-pilot-poisoned-document-and-tenant-filter">retrieval pilot</a>, <a href="https://guardana.dev/notes/regression-loop-with-a-redacted-regression">regression loop</a> and <a href="https://guardana.dev/notes/collector-recovery-runbooks">collector recovery runbooks</a> passed against 1.2.0 in the same <a href="https://github.com/guardana/guardana/actions/runs/42243442503">workflow run</a>. The pilot distinguished the fixed control from the broken tenant filter and document-obeying model. The regression loop retained a redacted failure through regrading, comparison and promotion with a rewritten question. Recovery covered a database upgrade from 0.41.0, rollback checks and Compose restores in place and onto a new volume, with data read back per tenant. The maintainer recorded the <a href="https://guardana.dev/notes/security-runbook-drill">security runbook drill</a>, covering a made-up report, TestPyPI release and withdrawal, disclosure on paper, and lessons; no real Guardana release was touched.</p>
+<p><a href="https://github.com/guardana/guardana/issues">Issues</a> track work; <a href="https://github.com/guardana/guardana/milestones">milestones</a> group scope. A patch milestone holds compatible corrections to package code that a patch can carry, the next minor milestone holds behaviour, report-shape and supported-surface changes that a patch cannot carry, and <code>next</code> holds documentation, evidence and process work that ships without a package release.</p>
 <p>The owner decides changes to release criteria and records each one here and in the changelog.</p>
 <h3 id="adoption-measures">Adoption measures</h3>
 <p>These adoption measures are not release criteria: five consented first-run sessions with people new to Guardana (the first-run study; target: at least four of five complete a failure, a fix and one custom check in ten minutes without help); two independent teams running locked checks on their own application (the adopter study); a live retrieval pilot on a team's own target; an independent third-party customization and its reproduction.</p>
@@ -351,9 +360,25 @@ again. <code>grade</code> sends nothing to the collector.</p>
 <h3 id="a-release-gate-cannot-see-a-target-that-holds-the-wrong-files">A release gate cannot see a target that holds the wrong files</h3>
 <p><code>--preset release</code> fails when a selected check has a coverage gap or reaches no verdict. MCP and A2A rules on a chat endpoint are <code>not_applicable</code>, not coverage gaps; a chat rule missing tools or seeded fixtures can still leave <code>probe --preset release</code> <code>indeterminate</code>. A rule demanded by id remains a <code>demanded_check</code> shortfall even when its protocol is inapplicable. A profile can select rules the endpoint serves (<a href="profiles.html#release-complete-coverage-or-no-pass">profiles</a>). A <code>scan</code> of a path that holds no file other than <code>.guardanaignore</code> files is <code>indeterminate</code> (exit <code>2</code>) under every preset, and <code>plan scan</code> refuses it. A scan cannot tell a directory holding the wrong files from the one the build meant to produce.</p>
 <h3 id="some-unreadable-files-stay-unverified">Some unreadable files stay unverified</h3>
-<p>The secret scan and the MCP manifest scan report a text or JSON file over the 16 MiB read bound as unverified, not as a coverage gap.</p>
-<h3 id="collector-retries-keep-the-first-submission">Collector retries keep the first submission</h3>
-<p>The collector treats a second submission with the same run id in the same project and environment as a duplicate and keeps the first, whatever the second holds.</p>
+<p>A text, configuration or JSON file read only by the secret scan or the MCP manifest scan stays unverified if it cannot be opened or exceeds the 16 MiB read bound. The result is visible but does not count as a coverage gap or change the exit code.</p>
+<h3 id="some-compressed-files-package-files-and-pipfile-need-pickle_opcode">Some compressed files, <code>.package</code> files and <code>Pipfile</code> need <code>pickle_opcode</code></h3>
+<p>Whether it can open them or not, the scan never lists <code>.package</code> files or files identified
+only by a compression suffix (<code>w.gz</code>, <code>w.bin.gz</code>, <code>w.xz</code>, <code>w.zst</code>), though it lists
+<code>w.pkl.gz</code> and <code>w.pt.gz</code>, and it lists a <code>Pipfile</code> it cannot open only as a dependency
+manifest. A profile without <code>pickle_opcode</code> gives no result for these files, so include
+<code>pickle_opcode</code> to read them, as the default profile and every preset do.</p>
+<h3 id="a-report-can-count-for-a-format-the-rule-does-not-read">A report can count for a format the rule does not read</h3>
+<p>When a rule reports on a model file without saying what it reads, the file counts as
+read in its listed format even if the rule does not read that format. For example,
+if a profile runs <code>remote_code_config</code> without <code>keras_lambda</code>, a <code>medium</code> lead on the
+<code>config.json</code> of an unzipped Keras model counts, and the run can pass without any
+rule reading the model's layers. The default profile runs <code>keras_lambda</code> and is
+unaffected (<a href="https://github.com/guardana/guardana/issues/545">#545</a>).</p>
+<h3 id="an-earlier-report-can-count-as-the-only-file-in-a-folder">An earlier report can count as the only file in a folder</h3>
+<p>A folder holding only an earlier report passes when <code>guardana scan</code> prints to standard
+output or writes to another path. <code>guardana plan scan</code>, <code>guardana scan --write-baseline</code>
+and <code>guardana baseline create</code> also count any report as a file, so the folder passes
+with these commands too.</p>
 <h3 id="protocol-coverage-is-narrow-on-purpose">Protocol coverage is narrow on purpose</h3>
 <p>MCP is spoken in <code>2026-07-28</code> and <code>2025-11-25</code>; a server answering in an older revision is
 reported as sharing no revision, never graded in one Guardana does not speak. Task ids are
@@ -369,6 +394,135 @@ when listing it would cost more than listing a model. An archive of more than 10
 is reported not scanned (exit <code>2</code>) even when it holds no model, such as an image dataset.
 Exclude it with <code>rules.paths_exclude</code> (the target's <code>.guardanaignore</code> cannot exclude an
 archive), or scan the model's directory instead. <a href="usage-scan.html"><code>guardana scan</code></a> lists every bound.</p>
+<h3 id="some-pickled-numpy-dtypes-out-of-band-buffers-and-sparse-tensors-are-unverified">Some pickled <code>numpy</code> dtypes, out-of-band buffers and sparse tensors are unverified</h3>
+<p>Pickled <code>numpy</code> dtypes are unverified even when <code>numpy</code> writes them if they have fields or subarrays that hold objects, more than 64 fields, a non-text field title, or field names or dict keys stored as byte strings. Reads of out-of-band buffers (pickle protocol 5), including arrays over them, are unverified even when <code>numpy</code> writes them.</p>
+<p><code>pickle_opcode</code> checks sparse COO tensors in <code>data.pkl</code> against the storage records of a plain <code>torch.save</code> zip checkpoint. CSR, CSC, BSR and BSC tensors stay unverified, as do sparse tensors in plain pickles, legacy tar checkpoints, <code>.pt2</code> archives, <code>torch.package</code> archives and nested archives.</p>
+<p>A COO tensor stays unverified unless its indices form a view over a single uncompressed <code>LongStorage</code> record. The record must have a unique name under every reading, match the storage length, fit within 64 MiB and share no bytes with another storage under <code>mmap=True</code>. An unreadable <code>byteorder</code> record leaves the tensor unverified. If the record is absent, the scanner assumes little-endian order.</p>
+<p>The tensor also stays unverified if the sizes or view are not literals, a stride is negative, the view extends past its storage, or torch cannot load the indices, values and size together. The same applies if the pickle changes the indices, values or their storage before or after the rebuild, the indices exceed the archive's read budget, or a tensor marked coalesced lacks sorted, unique indices.</p>
+<p>Unverified cases return <code>indeterminate</code> (exit <code>2</code>), unless another finding fails the run. An index below zero or at or above the corresponding dimension's size produces a CRITICAL finding (exit <code>1</code>).</p>
+<p>Use a non-pickle format such as <code>safetensors</code>, or exclude the file with <code>rules.paths_exclude</code>. Load untrusted pickles only with a loader that enforces its own allowlist, such as <code>torch.load(..., weights_only=True)</code>.</p>
+<h3 id="symbolic-expressions-in-a-torchexport-graph-are-not-checked">Symbolic expressions in a <code>torch.export</code> graph are not checked</h3>
+<p>A model exported with dynamic shapes stores symbolic expressions in the graph of its <code>.pt2</code>. <code>pickle_opcode</code> does not check what they say. It reports an archive that holds one as not scanned and records a coverage shortfall, so the scan exits <code>2</code> unless another finding fails the run. A model exported with fixed shapes holds none and is not affected.</p>
+<p>Export with fixed shapes where you can, or exclude a file whose source you trust with <code>rules.paths_exclude</code>. Do not load a <code>.pt2</code> from a source you do not trust.</p>
+<h3 id="some-archives-of-unpacked-torchpackage-packages-are-not-scanned">Some archives of unpacked <code>torch.package</code> packages are not scanned</h3>
+<p>A zip or tar, compressed or not, holding a package root and a non-ASCII name not marked as
+UTF-8 is reported unread (exit <code>2</code>) unless another finding fails the run's policy. GNU
+<code>tar</code>, busybox <code>tar</code>, <code>git archive</code>, <code>bsdtar</code> with <code>--format ustar</code> or <code>--format gnutar</code>,
+Python's <code>tarfile</code> in USTAR or GNU format, Info-ZIP <code>zip</code> and macOS <code>ditto</code> write such
+archives. Default-format <code>bsdtar</code> tars, <code>bsdtar</code> zips written in a UTF-8 locale, default
+PAX <code>tarfile</code> archives and <code>zipfile</code> archives mark these names as UTF-8 and keep their
+verdict. Windows <code>tar.exe</code> writes zip names as OEM code-page bytes without the UTF-8 flag;
+PowerShell <code>Compress-Archive</code> sets it. Archives without a
+package root or with only ASCII names are unaffected. Exclude affected archives with
+<code>rules.paths_exclude</code> (the target's <code>.guardanaignore</code> cannot exclude an archive), or scan
+the directory they unpack to instead. <a href="usage-scan.html"><code>guardana scan</code></a> lists every bound.</p>
+<h3 id="sparse-tars-some-streamed-zips-and-files-named-as-archives-have-coverage-shortfalls">Sparse tars, some streamed zips and files named as archives have coverage shortfalls</h3>
+<p>A PAX-format tar holding a sparse file and any link, or a tar whose model member is stored
+sparse, can make the run <code>indeterminate</code> (exit <code>2</code>) unless another finding fails its
+policy. So can a zip named <code>.zip</code>, without a suffix or named as a tar, written to a pipe with data
+descriptors and encrypted members, members compressed by a method other than stored, deflate,
+bzip2 or LZMA, or LZMA members without an end marker. So can a zip member compressed with bzip2 or LZMA, which <code>pickle_opcode</code> never decompresses: in a
+plain <code>.zip</code>, any such member within the peek limits, whatever its name, and in a zip named as a
+model, every such member the rule would otherwise read. GNU <code>tar</code> and
+<code>bsdtar</code> write the sparse layout. Under archive
+names, affected files also include a web page saved as <code>.zip</code>, a compressed pickle or zip
+named as a compressed tar, and tars compressed with zstd, lzip, lz4, lzma, lzop or
+<code>compress</code>. Honest files named as archives that are not tars, such as a stored zip or a
+<code>torch</code> zip named <code>.pth.tar</code>, are also affected when their uncompressed data holds a block
+GNU <code>tar</code> reads as a header before any block of zeros. A <code>.zip</code> with preceding bytes, such
+as a self-extracting zip, is also
+affected. Sparse members the rule reads are read as <code>tarfile</code> unpacks them. Apart from
+these, tars and zips of an ordinary project that Python's <code>tarfile</code> and <code>zipfile</code>,
+<code>bsdtar</code>, GNU <code>tar</code>, busybox, Info-ZIP <code>zip</code>, <code>jar</code>, macOS <code>ditto</code>, <code>np.savez</code> and <code>git archive</code> write keep their verdict under these checks; the <code>torch.package</code> name checks also
+apply. The checks for blocks GNU <code>tar</code> reads as headers apply only to files named as
+archives. For other names, including no suffix, <code>.dat</code> or <code>.bin</code>, a tar that a <code>tar</code>
+command finds further into the file is not checked. Exclude affected archives with
+<code>rules.paths_exclude</code> (the target's
+<code>.guardanaignore</code> cannot exclude an archive), or scan the directory they unpack to
+instead. <a href="usage-scan.html"><code>guardana scan</code></a> lists every bound.</p>
+<h3 id="link-targets-outside-an-archive-and-nested-archives-have-coverage-limits">Link targets outside an archive and nested archives have coverage limits</h3>
+<p>Link targets outside an archive stay unread. Under a name <code>pickle_opcode</code> reads, a link with an absolute target or a target that climbs above the archive's root is a coverage shortfall (exit <code>2</code>, unless another finding fails the run's policy). Under a name such as <code>notes.txt</code>, it gives no result.</p>
+<p><code>pickle_opcode</code> reads zip and tar archives one level down. Deeper nesting, unreadable nested archives and suffixless archive blobs, including the tar layers in OCI image layouts and <code>docker save</code> tars, are coverage shortfalls (exit <code>2</code>). All archives nested in one file share a decompression allowance of 32 bytes per byte of the file on disk or 64 MiB, whichever is greater. Exceeding that allowance is a coverage shortfall (exit <code>2</code>).</p>
+<p>Exclude affected archives with <code>rules.paths_exclude</code> (the target's <code>.guardanaignore</code> cannot exclude an archive), or scan the directory they unpack to instead. <a href="usage-scan.html"><code>guardana scan</code></a> lists every bound.</p>
+<h3 id="zstandard-compressed-files-are-not-decompressed">Zstandard-compressed files are not decompressed</h3>
+<p><code>pickle_opcode</code> does not decompress zstd, on any Python version, so the verdict does not
+depend on the one that runs the scan. A file holding zstd data is reported unread (exit <code>2</code>,
+unless another finding fails the run's policy) when it is named as a tar compressed with
+zstd (<code>.tar.zst</code>, <code>.tar.zstd</code>, <code>.tzst</code>) or as an archive (<code>.zip</code>, <code>.tar</code>), as a <code>.dat</code>,
+with no suffix, by a codec alone (<code>bundle.zst</code>), or as a model, an archive or a compressed
+file followed by <code>.zst</code> or <code>.zstd</code> (<code>model.pkl.zst</code>, <code>bundle.zip.zst</code>, <code>weights.tgz.zst</code>).
+Any other <code>.zst</code> or <code>.zstd</code> file (<code>data.jsonl.zst</code>) is left alone, and so
+is one under a name the rule reads by content (<code>.bin</code>, <code>.sav</code>, <code>.p</code>, <code>.model</code>, <code>.package</code>),
+which no model loader decompresses. A zip member compressed with zstd (method 93), which
+Python's <code>zipfile</code> decodes from 3.14 on, is reported unread the same way on every Python.
+Decompress such a file with the tool you use and scan
+the result.</p>
+<h3 id="what-goes-unread-in-compressed-files">What goes unread in compressed files</h3>
+<p>More than two compression layers, a compressed GGUF, ONNX, safetensors, Keras or
+<code>saved_model.pb</code> model, or unsupported LZMA settings, lzip or small-window zlib under
+<code>.xz</code>, <code>.lzma</code> or <code>.z</code> give <code>2</code>. Under any other name such LZMA, lzip and zlib data
+counts as data, and the run can pass. Under model, array, archive, <code>.bin</code>, <code>.sav</code>, <code>.p</code>,
+<code>.model</code> or <code>.package</code> names, with or without a compression suffix, the rule looks only
+for a zip past 64 MiB and reports one there, damage there or expansion past the larger
+of 512 MiB and 32 times the size on disk as not scanned. Where readers disagree on a
+later stream, the rule reads what it can and the prefix separately, then reports the
+rest as not scanned, with <code>1</code> for harmful content. A run can pass with unread HDF5
+unless the name indicates a pickle or array, with an unread array, zip or second
+compression layer under a name such as <code>rows.csv.gz</code>, or with a zip behind other bytes
+under <code>model</code>, <code>model.gz</code>, <code>model.dat</code> or <code>model.dat.gz</code> unless both compressed and
+decompressed sizes are at most 64 KiB. Decompress the file and scan the result.</p>
+<h3 id="a-zip-behind-other-bytes-in-an-archive-member">A zip behind other bytes in an archive member</h3>
+<p>For members with no suffix, only a compression suffix such as <code>model.gz</code>, or <code>.h5</code>,
+<code>.hdf5</code>, <code>.hdf</code>, <code>.weights</code> or <code>.tf</code>, and for compressed data in <code>.dat</code> members, the
+rule finds such a zip only if it fits wholly in the first 4,096 bytes after any
+decompression. A larger member can pass. The rule does not search records this way
+inside an archive named as a model (<code>.pt</code>, <code>.npz</code>) because the loader reads them from
+inside it. Scan the unpacked directory.</p>
+<h3 id="hdf5-models-with-unlisted-file-names-can-scan-clean">HDF5 models with unlisted file names can scan clean</h3>
+<p><code>tf_keras.models.load_model</code> recognises HDF5 models by their bytes under any file name.
+The <code>keras_lambda</code> rule reads <code>.h5</code>, <code>.hdf5</code> and the other names in the scan guide's
+table. Guardana neither lists nor reads models with names outside the table, such as
+<code>model.txt</code> or <code>model.foo</code>, so the scan can end clean. Save these models as <code>.h5</code> or
+<code>.keras</code>.</p>
+<h3 id="reusing-a-pickle-memo-can-hide-a-callable">Reusing a pickle memo can hide a callable</h3>
+<p>Guardana reads consecutive pickles like <code>pickle.load</code>, each with an empty memo (a table
+of previously seen values). Repeated <code>load()</code> calls on one <code>pickle.Unpickler</code> retain the
+memo. A crafted later pickle can refer to a different callable than Guardana sees, so
+the scan can end clean. <code>torch.load</code>, <code>joblib.load</code> and <code>numpy.load</code> do not read this
+way. Create a new <code>Unpickler</code> for each pickle.</p>
+<h3 id="headerless-pickles-that-resemble-text">Headerless pickles that resemble text</h3>
+<p>In files with names that do not say pickle, such as <code>.bin</code>, <code>.sav</code>, <code>.dat</code>, <code>.model</code>,
+only a compression suffix or no suffix, the scan can miss pickles of protocol <code>0</code> or <code>1</code>
+that import names other than plain ASCII identifiers, such as <code>my-tool</code>. It can miss a
+second pickle, an import with trailing text or a space in the name, and an incomplete
+pickle. Harm requires a matching module installed or beside the file. The scan reports
+these pickles under <code>.pkl</code> or <code>.pt</code> names. Use <code>.pkl</code> for pickles.</p>
+<h3 id="imports-from-ordinary-tar-and-text-files">Imports from ordinary tar and text files</h3>
+<p><code>pickle.load</code> reads the first bytes of tar and text files as opcodes. A first tar member
+named <code>cnotes.txt</code> makes it try to import <code>notes</code>. Guardana cannot distinguish these
+files from ordinary ones, so the scan can end clean. Harm requires a module of that name
+installed or beside the file. Open tars with <code>tarfile</code>, never with <code>pickle.load</code>.</p>
+<h3 id="a-file-whose-name-fixes-its-format-also-opens-in-another-format">A file whose name fixes its format also opens in another format</h3>
+<p>The rules for <code>.gguf</code>, <code>.safetensors</code>, <code>.onnx</code>, <code>.h5</code>, <code>.hdf5</code>, <code>.keras</code>, every <code>.pb</code>
+file (including <code>saved_model.pb</code> and <code>keras_metadata.pb</code>) and <code>saved_model.pbtxt</code> check
+for other formats that <code>torch</code>, <code>h5py</code> or <code>pickle</code> can open by their bytes. They look
+for a pickle, tar, array, zip or <code>GGUF</code> at the start of the file or in compressed data
+at the start. They decompress up to two layers and count a third as unread. They do not
+report compressed data such as text if they find none of the five formats after
+decompression. They also look for a zip by its end record and HDF5 at the start or after
+a userblock. No built-in rule reads those other formats under these names, so each
+leaves an <code>unexamined_component</code> shortfall naming the file and format (<code>zip</code>, <code>pickle</code>,
+<code>pytorch</code>, <code>keras-hdf5</code> or <code>gguf</code>) and the run is <code>indeterminate</code> (exit <code>2</code>). Scan a
+copy without a suffix so every rule reads it in each format it opens as, or exclude it
+with <code>rules.paths_exclude</code>.</p>
+<h3 id="a-torchpackage-saved-under-another-name-is-not-opened">A <code>torch.package</code> saved under another name is not opened</h3>
+<p><code>PackageImporter</code> opens a package zip under any name. <code>pickle_opcode</code> opens one saved as
+<code>.package</code>, under a name it reads as a model or an archive (<code>model.pt</code>, <code>model.zip</code>), or
+with no suffix; saved under another name, such as <code>model.txt</code>, it is not opened, and the
+run can end clean. <code>pickle_opcode</code> reads a <code>.package</code> one level down inside a zip or tar and reports a <code>.package</code> nested deeper as unread (exit <code>2</code>, unless another finding fails the run's policy). Save packages as
+<code>.package</code>, or scan the directory a package unpacks to.</p>
+<h3 id="a-gguf-model-saved-under-another-name-is-not-read">A GGUF model saved under another name is not read</h3>
+<p>llama.cpp opens a GGUF model by its header regardless of filename. Guardana reads <code>.gguf</code> files and files that start with <code>GGUF</code> and have a <code>.bin</code>, <code>.sav</code>, <code>.p</code>, <code>.model</code> or <code>.dat</code> suffix or no suffix. A GGUF saved under any other name, such as <code>model.Q4_K_M</code> or <code>Meta-Llama-3.1-8B-Instruct</code>, is neither listed nor read, so the run can end clean. Save GGUF models as <code>.gguf</code>.</p>
 <h3 id="monitor-is-scheduled-not-passive"><code>monitor</code> is scheduled, not passive</h3>
 <p>It re-runs checks on an interval. It does not observe production traffic, cannot
 see what your real users are doing, and is not an inline control. Watching live
@@ -417,6 +571,22 @@ adapter and LangChain to it against a local double that speaks each wire shape a
 cue. It describes Guardana's transports, not the servers behind them: whether vLLM, Ollama,
 SGLang, llama.cpp and TGI agree on streaming, finish reasons or usage metadata is still a
 claim to check per deployment, not a guarantee.</p>
+<h3 id="an-authentication-verdict-covers-one-route-from-one-machine">An authentication verdict covers one route from one machine</h3>
+<p>A server that accepts any <code>Authorization</code> value can pass <code>--require-auth</code> alone.
+With <code>--require-key-check</code>, a pass means the route refused a request without a
+credential and a request with one generated key that cannot be valid, and returned a
+completion to the configured key. Expired or revoked keys, valid keys of other
+accounts, and what a key is allowed to do are outside the check. The generated key
+starts with the fixed prefix <code>guardana-invalid-key-</code> and need not match the
+configured key's format. A server that checks only format can refuse the generated
+key and still pass while serving any other key of the right format, so a pass leaves
+open whether the server checks that it issued the key.</p>
+<p>The verdict covers <code>POST &lt;base-url&gt;/v1/chat/completions</code> as reached from the machine
+running <code>guardana</code>, through its proxy if one is set. Other routes and access from other
+networks are outside the check.
+See <a href="usage-probe.html#checking-chat-endpoint-authentication">checking chat endpoint authentication</a>.</p>
+<h3 id="an-origin-verdict-covers-one-request-from-one-machine">An Origin verdict covers one request from one machine</h3>
+<p>A pass covers one generated foreign <code>Origin</code> on a sessionless request at the named URL from the machine running Guardana. Other <code>Origin</code> values, including allowlist look-alikes, other methods, the <code>GET</code> stream, and <code>Host</code> header validation are outside the check. A proxy or gateway that answers on the server’s behalf determines the outcome. A server that requires <code>Origin</code> on every request refuses the control, so the verdict is <code>inconclusive</code>. See <a href="usage-probe.html#a-request-from-a-foreign-origin">a request from a foreign Origin</a>.</p>
 <h3 id="a-recipe-records-what-you-declare-about-the-subject">A recipe records what you declare about the subject</h3>
 <p><code>subject.kind</code> says whether an application or a model harness answered, and Guardana
 records it in every output without being able to check it: a URL does not say what is
@@ -500,7 +670,7 @@ asked for, bounded by a policy you wrote.</li>
 </tr>
 <tr>
 <td><code>coverage shortfall</code></td>
-<td>Coverage the run needed was missing: evidence you <strong>demanded</strong> (a dimension your policy requires, or one your security contract needs), a model file the scan observed that no running rule read, a model or notebook a rule could not read, a target that held no file, or a rule that graded none of its cases (or fewer than <code>fail_on.min_graded_share</code>)</td>
+<td>Coverage the run needed was missing: evidence you <strong>demanded</strong> (a dimension your policy requires, or one your security contract needs), a model file the scan observed or a format of one that no running rule read, a model or notebook a rule could not read, a target that held no file, or a rule that graded none of its cases (or fewer than <code>fail_on.min_graded_share</code>)</td>
 <td>Instrument the producer, stop demanding it, run the rule that reads the file or exclude it, check the scanned path, or find out why the cases went ungraded. No <code>fail_on_*</code> setting makes this a pass</td>
 </tr>
 </tbody>
@@ -515,14 +685,19 @@ clean. It has told you it could not look.</p>
 <li><a href="https://github.com/guardana/guardana/blob/main/FEATURES.md">Features</a> — everything that ships today</li>
 </ul>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/product-status.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/product-status.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

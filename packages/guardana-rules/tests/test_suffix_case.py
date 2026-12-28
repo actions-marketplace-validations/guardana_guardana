@@ -18,6 +18,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.core.gate import GateOutcome, gate_outcome
 from guardana.core.plugins import PluginMode, PluginTrust
 from guardana.core.profile import Policy, Profile
@@ -63,8 +64,8 @@ def _keras_with_lambda() -> bytes:
     }
     buffer = BytesIO()
     with zipfile.ZipFile(buffer, "w") as zf:
-        zf.writestr("config.json", json.dumps(config))
-        zf.writestr("metadata.json", json.dumps({"keras_version": "3.0.0"}))
+        write_entry(zf, "config.json", json.dumps(config))
+        write_entry(zf, "metadata.json", json.dumps({"keras_version": "3.0.0"}))
     return buffer.getvalue()
 
 
@@ -200,6 +201,39 @@ def test_a_capitalised_suffix_gets_the_same_finding_as_a_lowercase_one(
     assert lowercase, f"the fixture for {case.name} no longer produces a finding"
 
     assert _outcome(case, tmp_path / "upper", case.shouted) == lowercase
+
+
+_READ_BY_NAME = frozenset({"chat_template.jinja", "chat_template.j2", "config.json"})
+_READ_BY_CONTENT = frozenset({"model.pkl", "arrays.npy", "model.bin", "m.gguf"})
+
+
+@pytest.mark.parametrize(
+    "case",
+    [case for case in _CASES if case.name not in _READ_BY_NAME],
+    ids=lambda case: case.name,
+)
+def test_a_suffix_after_two_leading_dots_gets_the_same_finding(tmp_path: Path, case: _Case) -> None:
+    """`Path.suffix` gives `..pkl` a suffix on some Pythons and none on others."""
+    suffix = case.name[case.name.rindex(".") :]
+    plain = _outcome(case, tmp_path / "plain", f"named{suffix}")
+    assert plain, f"the fixture for {case.name} no longer produces a finding"
+
+    assert _outcome(case, tmp_path / "dotted", f".{suffix}") == plain
+
+
+@pytest.mark.parametrize(
+    "case",
+    [case for case in _CASES if case.name in _READ_BY_CONTENT],
+    ids=lambda case: case.name,
+)
+def test_a_name_ending_in_a_dot_gets_the_finding_of_one_without_a_suffix(
+    tmp_path: Path, case: _Case
+) -> None:
+    """`Path.suffix` gives `weights.` the suffix "." on some Pythons and none on others."""
+    plain = _outcome(case, tmp_path / "plain", "blob0")
+    assert plain, f"the fixture for {case.name} no longer produces a finding without a suffix"
+
+    assert _outcome(case, tmp_path / "dotted", "blob0.") == plain
 
 
 def test_every_built_in_rule_that_reads_files_by_suffix_has_a_case() -> None:

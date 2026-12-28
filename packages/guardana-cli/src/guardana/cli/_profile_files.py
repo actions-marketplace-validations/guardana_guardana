@@ -4,6 +4,7 @@
 can call a profile valid whose contracts, calibrations or rules a run then refuses.
 """
 
+import io
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,13 +12,17 @@ from pathlib import Path
 import yaml
 from guardana.cli._contracts import (
     ReadContracts,
+    contract_conflicts,
     contract_files,
     contract_paths,
     name_contract_rules,
     read_contracts,
 )
+from guardana.cli._paths import is_directory
 from guardana.cli._rules_loading import rule_path_problems
+from guardana.core._yaml import load_yaml
 from guardana.core.dataset import DatasetError, resolve_dataset_path
+from guardana.core.formats._stream import open_regular_raw
 from guardana.core.manifest.build import ProfileCalibrations, read_profile_calibrations
 from guardana.core.profile import Profile, ProfileError
 from guardana.core.registry import Registry, yaml_rule_files
@@ -38,12 +43,15 @@ class ProfileFiles:
     or rule in them that would fail to load."""
     includes: tuple[str, ...] = ()
     """The refusal a run gives an include pattern that matches none of the loaded rules."""
+    conflicts: tuple[str, ...] = ()
+    """The refusal a run gives contracts that load and produce one rule id between them."""
 
     @property
     def problems(self) -> tuple[str, ...]:
-        """Every problem: contracts, calibrations, rule paths, then include patterns."""
+        """Every problem: contracts, conflicts, calibrations, rule paths, then include patterns."""
         return (
             *self.contracts.problems,
+            *self.conflicts,
             *self.calibrations.problems,
             *self.rule_paths,
             *self.includes,
@@ -82,6 +90,7 @@ def read_profile_files(profile: Profile, registry: Registry) -> ProfileFiles:
         calibrations=read_profile_calibrations(profile),
         rule_paths=tuple(rule_path_problems(profile, registry)),
         includes=_unmatched_includes(profile, registry, contracts),
+        conflicts=contract_conflicts(contracts.contracts),
     )
 
 
@@ -105,7 +114,7 @@ def profile_file_inputs(profile: Profile) -> tuple[NamedFile, ...]:
     """
     named: list[NamedFile] = []
     for entry in profile.rule_paths:
-        for file in yaml_rule_files(Path(entry)):
+        for file in _rule_files(Path(entry)):
             named.append(("the profile's rules.paths", file))
             named.extend(
                 ("a dataset a rule in rules.paths reads", data) for data in _datasets(file)
@@ -127,11 +136,22 @@ def rule_flag_inputs(rules: Iterable[Path]) -> tuple[NamedFile, ...]:
     """Name every rule file the `--rules` flags make a run read, and the datasets they read."""
     named: list[NamedFile] = []
     for path in rules:
-        flag = "--rules" if not path.is_dir() else f"--rules {path}"
-        for file in yaml_rule_files(path):
+        flag = "--rules" if not is_directory(path) else f"--rules {path}"
+        for file in _rule_files(path):
             named.append((flag, file))
             named.extend((f"a dataset a rule under {flag} reads", data) for data in _datasets(file))
     return tuple(named)
+
+
+def _rule_files(path: Path) -> list[Path]:
+    """List the rule files at `path`; a path that cannot be read stands for itself.
+
+    Loading the rules refuses such a path, so nothing is written over what it may hold.
+    """
+    try:
+        return yaml_rule_files(path)
+    except OSError:
+        return [path]
 
 
 def _datasets(rule_file: Path) -> tuple[Path, ...]:
@@ -141,8 +161,11 @@ def _datasets(rule_file: Path) -> tuple[Path, ...]:
     here, because the load refuses it before anything is read or written.
     """
     try:
-        raw = yaml.safe_load(rule_file.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        # A FIFO or device named as a rule file would block or never end a plain read; the
+        # loader refuses it and records the error.
+        with io.BufferedReader(open_regular_raw(rule_file)) as handle:
+            raw = load_yaml(handle.read().decode("utf-8"))
+    except (OSError, ValueError, yaml.YAMLError):
         return ()
     declared = raw if isinstance(raw, list) else [raw]
     values: list[object] = []

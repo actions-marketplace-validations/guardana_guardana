@@ -133,7 +133,7 @@ _PAGE = """<!doctype html>
   #sources { max-height: 300px; overflow-y: auto; }
   details.f { border-bottom: 1px solid var(--line); }
   details.f > summary { list-style: none; cursor: pointer; padding: 7px 4px; display: grid;
-    grid-template-columns: 76px 1fr 34%; gap: 10px; align-items: baseline; }
+    grid-template-columns: 116px 1fr 34%; gap: 10px; align-items: baseline; }
   details.f > summary::-webkit-details-marker { display: none; }
   details.f > summary:hover { background: var(--bg); }
   .fname { font-weight: 500; }
@@ -141,7 +141,7 @@ _PAGE = """<!doctype html>
     font-size: 11px; color: var(--muted); font-weight: 400; }
   .fsrc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
     color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .det { padding: 2px 10px 14px 86px; font-size: 12px; }
+  .det { padding: 2px 10px 14px 130px; font-size: 12px; }
   .det p { margin: 5px 0; } .det .lbl { color: var(--muted); }
   .det code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
     background: var(--bg); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
@@ -245,10 +245,13 @@ function renderTiles(t, w) {
   const tile = (n, l, warn) => `<div class="card tile${warn ? " warn" : ""}">`
     + `<div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
   const undecided = (GATES.indeterminate || 0);
+  const unsaid = t.coverage_not_recorded || 0;
   el("tiles").innerHTML = tile(t.findings, "findings")
     + tile(t.errors || 0, "could not run")
     + tile(t.unverified, "unverified", t.unverified > 0)
-    + tile(t.skipped || 0, "skipped checks", t.skipped > 0)
+    + tile(t.skipped || 0, unsaid
+      ? "skipped checks (" + unsaid + (unsaid === 1 ? " run" : " runs") + " named no rule)"
+      : "skipped checks", t.skipped > 0 || unsaid > 0)
     + tile(undecided, "indeterminate gates", undecided > 0)
     + tile(t.sources, "sources")
     + tile(t.submissions, w && !w.complete
@@ -263,16 +266,25 @@ function renderSeverity(by) {
     : `<div class="empty">No findings yet.</div>`);
 }
 
-function renderSources(rows) {
-  if (!rows.length) {
+function renderSources(rows, w) {
+  const outside = (w && w.sources_outside) || [];
+  const unchecked = Boolean(w && w.sources_outside_complete === false);
+  if (!rows.length && !outside.length) {
     el("sources").innerHTML = `<div class="empty">No sources yet.</div>`; return; }
+  const skips = r => (r.skipped || 0) + (r.coverage_not_recorded ? "\\u00a0+\\u00a0?" : "");
   el("sources").innerHTML = `<table><thead><tr><th>source</th><th>find.</th>`
     + `<th>unver.</th><th>skip.</th><th>gate</th><th>worst</th></tr></thead><tbody>`
     + rows.map(r => `<tr><td class="mono" title="${esc(r.source)}">${esc(r.source)}</td>`
-      + `<td>${esc(r.findings)}</td><td>${esc(r.unverified)}</td><td>${esc(r.skipped || 0)}</td>`
+      + `<td>${esc(r.findings)}</td><td>${esc(r.unverified)}</td><td>${esc(skips(r))}</td>`
       + `<td>${esc(r.gate || "gate not recorded")}</td>`
       + `<td>${sevPill(r.worst_severity)}</td></tr>`)
-      .join("") + `</tbody></table>`;
+      .join("")
+    + outside.map(name => `<tr><td class="mono" title="${esc(name)}">${esc(name)}</td>`
+      + `<td colspan="5" class="muted">only older submissions</td></tr>`)
+      .join("")
+    + (unchecked ? `<tr><td colspan="6" class="muted">`
+      + `more sources may hold only older submissions</td></tr>` : "")
+    + `</tbody></table>`;
 }
 
 function sevPill(s) { return s ? `<span class="pill sev-${esc(s)}">${esc(s)}</span>` : "—"; }
@@ -358,6 +370,12 @@ function itemsOf(sub) {
       title: "check skipped (" + s.reason + ")",
       evidence: {summary: (s.missing || []).length ? "missing: " + s.missing.join(", ") : ""}
     }));
+  const said = sub.summary || {};
+  const unsaid = said.rules_run || (said.rules_executed || []).length
+    || (said.rules_skipped || []).length ? [] : [{
+      rule_id: "run.summary", severity: "SKIPPED", target_ref: sub.source,
+      title: "no rule named", evidence: {summary: "the run named no rule it ran or skipped"}
+    }];
   const gate = (sub.run || {}).gate;
   const undecided = gate === "indeterminate" ? [{
     rule_id: "run.gate", severity: "INDETERMINATE", target_ref: sub.source,
@@ -370,6 +388,7 @@ function itemsOf(sub) {
       title: "check did not run (" + e.stage + ")", evidence: {summary: e.reason}
     })),
     skipped,
+    unsaid,
     undecided
   );
 }
@@ -398,7 +417,7 @@ async function loadStats() {
   const s = await readJson("stats");
   GATES = s.by_gate || {};
   renderTiles(s.totals, s.window); renderSeverity(s.by_severity);
-  renderSources(s.by_source); renderRules(s.by_rule); renderSeries(s.series);
+  renderSources(s.by_source, s.window); renderRules(s.by_rule); renderSeries(s.series);
   populateSourceFilter(s.by_source);
   el("updated").textContent = "updated " + new Date().toLocaleTimeString();
 }

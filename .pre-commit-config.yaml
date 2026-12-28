@@ -2,15 +2,24 @@
 # (mypy, pytest, dogfood) run on `git push`, so a broken push never reaches CI.
 #
 # Setup, once:
-#   uv run pre-commit install --install-hooks --hook-type commit-msg --hook-type pre-push
+#   uv run pre-commit install --install-hooks --hook-type pre-commit --hook-type commit-msg --hook-type pre-push
 
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.1
+  - repo: local
     hooks:
+      # The ruff `uv.lock` pins, so a commit is held to what CI checks.
       - id: ruff-check
-        args: ["--fix"]
+        name: ruff check
+        entry: uv run ruff check --force-exclude --fix
+        language: system
+        types_or: [python, pyi, jupyter]
+        require_serial: true
       - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --force-exclude
+        language: system
+        types_or: [python, pyi, jupyter]
+        require_serial: true
 
   - repo: https://github.com/astral-sh/uv-pre-commit
     rev: 0.11.28
@@ -54,14 +63,14 @@ repos:
         stages: [pre-push]
 
       - id: pytest
-        name: pytest + coverage gate
+        name: pytest + coverage gate (skips collector tests without PostgreSQL)
         entry: uv run pytest --cov --cov-report=json:.coverage.json
         language: system
         pass_filenames: false
         stages: [pre-push]
 
       - id: critical-coverage
-        name: per-area coverage floors
+        name: per-area coverage floors (collector needs PostgreSQL)
         entry: uv run python scripts/critical_coverage.py .coverage.json
         language: system
         pass_filenames: false

@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/usage-collector">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -239,11 +247,11 @@ uvicorn 'guardana.server:create_app' --factory        # what serve does for you
 </code></pre>
 <p>Or as a container, where the same three commands are three <code>docker run</code>s:</p>
 <pre><code class="language-bash">docker run --rm -e GUARDANA_DATABASE_URL=&quot;$GUARDANA_DATABASE_URL&quot; \
-  ghcr.io/guardana/guardana-collector:1.0 migrate
+  ghcr.io/guardana/guardana-collector:1.9 migrate
 docker run --rm -e GUARDANA_DATABASE_URL=&quot;$GUARDANA_DATABASE_URL&quot; \
-  ghcr.io/guardana/guardana-collector:1.0 bootstrap --org acme --project web
+  ghcr.io/guardana/guardana-collector:1.9 bootstrap --org acme --project web
 docker run -d -p 8000:8000 -e GUARDANA_DATABASE_URL=&quot;$GUARDANA_DATABASE_URL&quot; \
-  ghcr.io/guardana/guardana-collector:1.0
+  ghcr.io/guardana/guardana-collector:1.9
 </code></pre>
 <p>The image's default command is <code>serve --host 0.0.0.0 --port 8000</code>, and it does
 <strong>not</strong> migrate on start — see
@@ -321,11 +329,17 @@ there since Tuesday, or is it new&quot; question.</p>
 and the identity is the rule plus the path — so counting rows would answer &quot;how
 often was this printed&quot; while the column claims to answer the other question. A
 finding a single scan reported three times reads <code>1 runs</code>.</p>
-<p><strong>A retried job is stored once.</strong> The same run id in the same project and environment is accepted
-with <code>200</code> and <code>&quot;duplicate&quot;: true</code>, keeping the first submission whatever the retry
-holds: a retry is not a failure and must not turn a pipeline red, and counting it twice
-would make a regression answer from a duplicate. An agent older than 0.9 sends no run id,
-identifies nothing, and is stored every time — which is honest, not clever.</p>
+<p><strong>A retried job is stored once.</strong> A retry with the same run id in the same project and
+environment whose content matches the stored run is accepted with <code>200</code>,
+<code>&quot;duplicate&quot;: true</code> and <code>&quot;compared&quot;: true</code>: a retry is not a failure and must not turn a
+pipeline red, and counting it twice would make a regression answer from a duplicate.
+A retry whose content differs is refused with <code>409</code>, with the detail naming the run,
+and nothing is stored. Content is compared as stored: after redaction and environment
+labelling. A run stored before the collector kept content digests (migration <code>0009</code>)
+cannot be compared: its retry is accepted as a duplicate with <code>&quot;compared&quot;: false</code>.
+The CLI warns, naming the run, and the submission counts as delivered.
+An agent older than 0.9 sends no run id, identifies nothing, and is stored every time —
+which is honest, not clever.</p>
 <h2 id="triage-what-somebody-decided-about-a-finding">Triage: what somebody decided about a finding</h2>
 <p>A finding is an entity, not just a pile of sightings. It carries a status, an
 owner, and — when a team accepts the risk — a waiver with a name, a reason and a
@@ -544,7 +558,7 @@ undifferentiated pile, so the down migration counts the tenants across the
 submissions <em>and</em> the keys first and raises rather than doing it.</p>
 <h2 id="what-the-collector-refuses-and-redacts-on-ingest">What the collector refuses and redacts on ingest</h2>
 <p><code>POST /findings</code> redacts recognisable secrets with engine patterns and <code>[redacted:&lt;label&gt;:&lt;12 hex digits&gt;]</code>; a value reaching past a recognised key becomes one placeholder with it; placeholders the engine writes remain unchanged. Redacted fields: <code>source</code>; every finding and unverified result's title, target reference, evidence summary/detail and verdict rationale; every error's source, stage and reason; the missing items of every skipped rule. Ids, identity, rule ids, taxonomy, evaluator ids, run summary and declared deployment fields remain as sent (deployment fields are operator declarations; see the privacy guide).</p>
-<p>Post-redaction overflow (4,096 characters: <code>source</code>/error sources; 65,536: other text fields) returns <code>422</code>; nothing is stored. A v8 envelope without <code>findings</code>, <code>unverified</code>, <code>errors</code> or <code>summary</code> also returns <code>422</code>, naming the missing field.</p>
+<p>Post-redaction overflow (4,096 characters: <code>source</code>/error sources; 65,536: other text fields) returns <code>422</code>; nothing is stored. A v8 envelope without <code>findings</code>, <code>unverified</code>, <code>errors</code> or <code>summary</code> returns <code>422</code>, naming the missing field. <code>summary</code> must be a non-null object containing <code>rules_run</code>, <code>rules_executed</code>, <code>rules_skipped</code>, <code>max_severity</code>, <code>unverified</code> and <code>errors</code>. A null summary returns <code>422</code> at <code>summary</code>. A missing summary field returns <code>422</code> at <code>summary.&lt;field&gt;</code> with &quot;Field required&quot;. An explicit <code>null</code> for <code>max_severity</code> is valid. The collector stores nothing when it rejects the envelope.</p>
 <p>Across accepted envelope versions, published-schema violations return <code>422</code>, one error entry (<code>loc</code>, <code>msg</code>, <code>input</code>) per value: severity outside exact-case <code>INFO</code>/<code>LOW</code>/<code>MEDIUM</code>/<code>HIGH</code>/<code>CRITICAL</code>; verdict outcome outside <code>pass</code>/<code>fail</code>/<code>inconclusive</code>; confidence outside [0,1] or nonfinite; negative counts; negative/infinite wall time; gate outside <code>pass</code>/<code>fail</code>/<code>indeterminate</code>; evidence mode outside <code>metadata_only</code>/<code>redacted</code>/<code>full</code>; a skip reason outside <code>missing_capability</code>/<code>unsafe_mode</code>/<code>not_applicable</code>/<code>not_recorded</code>/<code>not_offered</code>; an identity that is present but not <code>sha256:</code> followed by 64 lower-case hex digits. Permitted <code>null</code> remains accepted.</p>
 <p>Data stored earlier reads back unchanged, including any secret it holds; redaction applies to new submissions. The dashboard never ranks an unknown severity as the worst.</p>
 <h2 id="limits-how-much-one-caller-may-send-and-how-often">Limits: how much one caller may send, and how often</h2>
@@ -683,13 +697,27 @@ its whole history, so a refresh costs the same on a collector that has held a
 project for years. The response says which: <code>window.limit</code> is the bound, and
 <code>window.complete</code> is <code>false</code> when older submissions exist that the totals leave
 out. <code>guardana-collector run list --limit N</code> still lists the older runs.</p>
+<p>The list of sources with only older submissions and its completeness flag are
+<code>window.sources_outside</code> and <code>window.sources_outside_complete</code>
+(<code>Added in Guardana 1.7.0</code>). The list is sorted by name and is empty when
+<code>window.complete</code> is <code>true</code>. A source that has never submitted appears in neither
+<code>by_source</code> nor <code>window.sources_outside</code>. The flag is <code>false</code> when the collector
+stops at its limit of checking the first 1,000 source names in name order, so the
+list may omit some sources. The list names only sources the same key can already
+read: the key's project and, for a pinned key, only its environment. An unpinned
+key's list covers every environment in the project, including runs that declared
+none.</p>
 <p><code>/stats</code> also counts what runs did not check. <code>totals.skipped</code> counts rules skipped
 for any reason except <code>not_applicable</code>. A bare rule id from an agent older than skip
-reasons also counts because it gives no reason. <code>by_gate</code> counts submissions per
+reasons also counts because it gives no reason. A run that names no rule it ran or
+skipped adds nothing to <code>totals.skipped</code>; it is counted in
+<code>totals.coverage_not_recorded</code>. It was sent without a <code>summary</code>, or its profile left no
+rule to run. <code>by_gate</code> counts submissions per
 recorded gate, using <code>not_recorded</code> when a run sent none. Each <code>by_source</code> row carries
-its <code>skipped</code> count and its newest run's <code>gate</code> (<code>null</code> when that run sent none).
-The page gives skipped checks and indeterminate gates their own tiles and lists
-each beside the findings. A run with a skipped check or an undecided gate therefore
+its <code>skipped</code> and <code>coverage_not_recorded</code> counts and its newest run's <code>gate</code> (<code>null</code>
+when that run sent none). The page gives skipped checks and indeterminate gates their
+own tiles, says how many runs named no rule, and lists each beside the
+findings. A run with a skipped check, no named rule or an undecided gate therefore
 never reads as &quot;No findings&quot;.</p>
 <p><code>GET /stats</code> responds only while the dashboard is mounted, to a read key or a signed-in
 browser:</p>
@@ -709,7 +737,7 @@ browser:</p>
 </tr>
 <tr>
 <td><code>totals</code></td>
-<td><code>{submissions, sources, findings, unverified, errors, skipped}</code> over the window. <code>submissions</code> counts submissions and <code>sources</code> distinct sources; <code>findings</code>, <code>unverified</code> and <code>errors</code> count entries; <code>skipped</code> counts skipped rules whose reason is not <code>not_applicable</code></td>
+<td><code>{submissions, sources, findings, unverified, errors, skipped, coverage_not_recorded}</code> over the window. <code>submissions</code> counts submissions and <code>sources</code> distinct sources; <code>findings</code>, <code>unverified</code> and <code>errors</code> count entries; <code>skipped</code> counts skipped rules whose reason is not <code>not_applicable</code>; <code>coverage_not_recorded</code> counts runs that named no rule they ran or skipped (<code>Added in Guardana 1.8.0</code>)</td>
 </tr>
 <tr>
 <td><code>by_severity</code></td>
@@ -721,7 +749,7 @@ browser:</p>
 </tr>
 <tr>
 <td><code>by_source</code></td>
-<td>one row per source, most findings first: <code>{source, findings, unverified, errors, skipped, gate, worst_severity, last_seen}</code>; <code>gate</code> is the newest run's</td>
+<td>one row per source, most findings first: <code>{source, findings, unverified, errors, skipped, coverage_not_recorded, gate, worst_severity, last_seen}</code>; <code>gate</code> is the newest run's</td>
 </tr>
 <tr>
 <td><code>by_rule</code></td>
@@ -749,7 +777,7 @@ combined with choosing the ephemeral store, that is two explicit switches for th
 toy configuration and none for the real one.</p>
 <h2 id="the-http-api">The HTTP API</h2>
 <p>The optional collector stores and serves results submitted by Guardana runs. It starts no scan, probe or other job. Runs execute where Guardana runs (the CLI, CI, the Python API), and the CLI submits them with <code>--reporter server://&lt;collector URL&gt;</code>.</p>
-<p><code>/openapi.json</code> lists routes, key permissions and refusals: <code>401</code> for a missing or unaccepted key, <code>403</code> for insufficient permission, and <code>503</code> when the database cannot be reached to check the key.</p>
+<p><code>/openapi.json</code> lists routes, key permissions and refusals: <code>401</code> for a missing or unaccepted key, <code>403</code> for insufficient permission, <code>409</code> when <code>POST /findings</code> names a run already stored, in that project and environment, with different content, and <code>503</code> when the database cannot be reached to check the key.</p>
 <p>The collector serves no interactive API viewer because FastAPI's default viewers load scripts, styles and fonts from third-party hosts. <code>/docs</code>, <code>/redoc</code> and <code>/docs/oauth2-redirect</code> return <code>404</code>. To browse the API, download the document (<code>curl --fail --show-error &quot;$COLLECTOR_URL/openapi.json&quot; -o openapi.json</code>) and open it in an OpenAPI viewer installed on your machine.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -804,7 +832,7 @@ toy configuration and none for the real one.</p>
 </table></div>
 <p>Send keys as <code>Authorization: Bearer &lt;key&gt;</code>. Read routes also accept the <code>guardana_session</code> cookie set by the dashboard after <code>POST /session</code>; a <code>Bearer</code> header takes precedence. Permissions belong to keys, not OAuth2 scopes.</p>
 <p>With <code>GUARDANA_ALLOW_UNAUTHENTICATED=1</code>, no route requires a key and the OpenAPI document declares no security requirement.</p>
-<p><code>--reporter</code> sends the whole versioned envelope: gate, run id and findings. Its schema is <a href="https://github.com/guardana/guardana/blob/main/schemas/collector-envelope-v8.schema.json"><code>schemas/collector-envelope-v8.schema.json</code></a>.</p>
+<p><code>--reporter</code> sends the whole versioned envelope: gate, run id and findings. Its schema is <a href="https://github.com/guardana/guardana/blob/main/schemas/collector-envelope-v8.schema.json"><code>schemas/collector-envelope-v8.schema.json</code></a>. The envelope is <a href="#what-the-envelope-leaves-out">smaller than the saved run</a>, so keep the run and its inputs too: see the <a href="adopt-guardana.html#evidence-checklist">evidence checklist</a>.</p>
 <p>This example posts a hand-written synthetic envelope to show its shape:</p>
 <pre><code class="language-bash">export INGEST_KEY=gdn_…   # a key with the ingest permission
 export READ_KEY=gdn_…     # a key with the read permission
@@ -878,7 +906,7 @@ One that fails half-way leaves the database as it found it, rather than in a sta
 no version describes.</p>
 <p><strong>A Postgres advisory lock covers the whole run</strong>, so two replicas starting
 together cannot both apply the same version.</p>
-<h3 id="four-things-the-runner-refuses">Four things the runner refuses</h3>
+<h3 id="five-things-the-runner-refuses">Five things the runner refuses</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -887,6 +915,10 @@ together cannot both apply the same version.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>an installation with a migration file missing</td>
+<td>the installation is incomplete, and a database without that change would look current; with no files at all, an empty database would. <code>migrate</code> and <code>status</code> exit <code>1</code> and <code>/readyz</code> answers <code>503</code>. Reinstall <code>guardana-server</code></td>
+</tr>
 <tr>
 <td>a migration edited after it was applied</td>
 <td>two databases now disagree about what version four <em>is</em>, and nothing else would ever notice. The checksum is recorded when it is applied and checked every time after. Add a new migration instead</td>
@@ -925,7 +957,9 @@ as the other, and the ephemeral one is the one that forgets.</p>
 <p><code>guardana-collector migrate</code> is the supported path. <code>GUARDANA_MIGRATE_ON_START=1</code>
 makes the server migrate before serving, which is what a single-node Docker
 Compose wants and what a rolling deploy should not have: migrating on boot means
-two versions of the code briefly run against one schema.</p>
+two versions of the code briefly run against one schema. A migration that builds an
+index, such as <code>0010</code>, blocks writes to stored submissions until the index is built,
+so on a large collector apply it when ingest can wait.</p>
 <h2 id="running-one-locally">Running one locally</h2>
 <pre><code class="language-bash">docker compose -f deploy/docker-compose.dev.yml up -d
 export GUARDANA_DATABASE_URL=postgresql://guardana:guardana@127.0.0.1:55439/guardana_test
@@ -944,9 +978,13 @@ with <code>GUARDANA_ALLOW_UNAUTHENTICATED=1</code> still starts a collector with
 page, no database, no organization and no key.</p>
 <p>A submission counts as delivered only when the collector answers with its own
 acknowledgement — a JSON object whose <code>status</code> is <code>ok</code>, with an integer <code>stored</code> and a
-boolean <code>duplicate</code>, which every collector that accepts envelope 8 sends. Any other <code>2xx</code>,
-from a proxy, a health check or another service at the collector's address, is
-<code>could not submit to reporter: the response was not a collector acknowledgement</code>.</p>
+boolean <code>duplicate</code>, which every collector that accepts envelope 8 sends. The
+acknowledgement also carries <code>compared</code>, <code>true</code> when a duplicate's content matched the
+stored run, <code>false</code> when the stored run predates content digests, and <code>null</code> for a new
+run; delivery does not depend on it. Only <code>false</code> on a duplicate produces a warning.
+An acknowledgement without the field, from an older collector, produces none.
+Any other <code>2xx</code>, from a proxy, a health check or
+another service at the collector's address, is <code>could not submit to reporter: the response was not a collector acknowledgement</code>.</p>
 <p>By default a collector that is unreachable or does not acknowledge never changes a gate's
 exit code — the scan already ran and its verdict stands on its own. A collector that
 <em>rejects</em> a submission says so, because a whole fleet silently failing to report while a
@@ -976,14 +1014,19 @@ protocol and fails on any method that does not take a tenant scope first.</p>
 <li><a href="privacy.html"><code>privacy.md</code></a> — evidence is redacted by the agent before it is sent</li>
 </ul>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/usage-collector.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/usage-collector.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

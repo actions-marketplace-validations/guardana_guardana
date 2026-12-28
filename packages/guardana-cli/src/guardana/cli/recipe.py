@@ -13,9 +13,14 @@ import typer
 from guardana.cli._artifact import (
     ARTIFACT_SCHEMA_VERSION,
     MARKER,
+    ArtifactIndexError,
     ArtifactRefusedError,
     claim,
+    is_one_name,
     publish,
+    read_index,
+    stored_names,
+    with_notes,
 )
 from guardana.cli._atomic import write_whole
 from guardana.cli._connection import endpoint_for, read_system_prompt, seeded_endpoint
@@ -27,12 +32,14 @@ from guardana.cli._errors import (
 )
 from guardana.cli._evaluators import judge_endpoint, wire_config_evaluators
 from guardana.cli._exit import exit_with, refuse_invalid_profile, refuse_unenforceable_budget
+from guardana.cli._paths import is_directory, is_file, is_link
 from guardana.cli._plugins import hint_refused_plugins, resolve_trust
 from guardana.cli._profile import resolve_profile
 from guardana.cli._profile_files import profile_file_inputs
 from guardana.cli._rules_loading import load_custom_rules
 from guardana.cli._run_meta import calibrations_or_exit, detect_source
 from guardana.cli._sidecar import same_file
+from guardana.cli._stderr import say
 from guardana.cli._target_locator import resolve_target
 from guardana.cli.exit_codes import ExitCode
 from guardana.cli.plan import recorded_target_or_exit, system_prompt_the_probe_will_send
@@ -46,6 +53,7 @@ from guardana.core.plan import build_plan
 from guardana.core.plugins import PluginTrust
 from guardana.core.profile import Profile, ProfileError, load_profile
 from guardana.core.recipe import (
+    LOCK_NAME,
     RECIPE_NAME,
     LockDrift,
     LockDriftKind,
@@ -98,6 +106,9 @@ RecipeArgument = Annotated[Path, typer.Argument(help="The recipe file.", show_de
 
 _DEFAULT_CONCURRENCY = 4
 _VERDICT = "run.json"
+_EXCHANGES = "run.exchanges.jsonl"
+_WRITTEN_BY_A_RUN = (_VERDICT, "report.txt", "junit.xml", _EXCHANGES, LOCK_NAME, MARKER)
+"""The fixed names in an artifact, beside which the recipe is copied under its own name."""
 _SPELLING = Spelling(
     url="subject.connection.url",
     provider="subject.connection.provider",
@@ -162,23 +173,20 @@ def lock(
         _refuse_unloadable(prepared)
         _refuse_unpassable(prepared)
     except _Refusal as refused:
-        typer.echo(f"error: {refused.reason}", err=True)
+        say(f"error: {refused.reason}")
         raise typer.Exit(code=refused.code) from None
     current = prepared.lock
     if check:
         try:
             locked = parse_lock(*_lock_text(prepared.recipe))
         except RecipeError as exc:
-            typer.echo(f"error: {exc}", err=True)
+            say(f"error: {exc}")
             raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
         drift = compare(locked, current)
         for line in drift:
             typer.echo(line.describe())
         if drift:
-            typer.echo(
-                f"{len(drift)} pin(s) moved; review the change, then run `guardana recipe lock`",
-                err=True,
-            )
+            say(f"{len(drift)} pin(s) moved; review the change, then run `guardana recipe lock`")
             raise typer.Exit(code=ExitCode.POLICY_FAILED)
         typer.echo(f"every pin in {prepared.recipe.lock_path.name} holds")
         _exit_if_unpinned(current)
@@ -186,7 +194,7 @@ def lock(
     try:
         write_whole(prepared.recipe.lock_path, render_lock(current).encode("utf-8"))
     except OSError as exc:
-        typer.echo(f"error: could not write {prepared.recipe.lock_path}: {exc}", err=True)
+        say(f"error: could not write {prepared.recipe.lock_path}: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     sources = f", {len(current.sources)} source pin(s)" if current.sources else ""
     typer.echo(
@@ -208,14 +216,14 @@ def run(
         read = _load(recipe)
     except _Refusal as refused:
         _refuse_unreadable(recipe, refused.reason)
-        typer.echo(f"error: {refused.reason}", err=True)
+        say(f"error: {refused.reason}")
         raise typer.Exit(code=refused.code) from None
     loaded = read.recipe
     inputs = _inputs(read)
     try:
         _refuse_reading_from_the_artifact(loaded, inputs)
     except _Refusal as refused:
-        typer.echo(f"error: {refused.reason}", err=True)
+        say(f"error: {refused.reason}")
         _mark_refused_in_place(
             loaded.output,
             refused.reason,
@@ -226,7 +234,7 @@ def run(
     try:
         claim(loaded.output, loaded.name)
     except ArtifactRefusedError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     try:
         prepared, lock_text = _checked(read)
@@ -234,13 +242,13 @@ def run(
         kind = _run_kind(loaded, subject)
     except _Refusal as refused:
         _refuse(loaded, f"the run did not start: {refused.reason}")
-        typer.echo(f"error: {refused.reason}", err=True)
+        say(f"error: {refused.reason}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from None
     except (typer.Exit, typer.BadParameter) as exc:
         _refuse(loaded, _reason(exc))
         raise
     if prepared.lock.unpinned:
-        typer.echo(f"warning: {_unpinned(prepared.lock)}", err=True)
+        say(f"warning: {_unpinned(prepared.lock)}")
     try:
         verification = _verify(prepared, subject, concurrency, kind, secrets)
     except typer.Exit as exc:
@@ -325,15 +333,16 @@ def _mark_refused_in_place(
 
     The marker, `junit.xml` and `report.txt` are rewritten by a rename onto their names, so
     a link there is replaced rather than written through; each listed file `removes` names
-    is deleted. A file the recipe reads is never rewritten or deleted, the marker included;
-    under a kept marker only the reports it already lists are rewritten, so no later run
-    finds a file it does not list. A rewritten marker lists the refusal before anything is
-    removed and exactly what remains at the end.
+    is deleted. A file the recipe reads is never rewritten or deleted, the marker included,
+    and neither is one the marker does not list by its exact name: no run wrote it. Under a
+    kept marker only the reports it already lists are rewritten, so no later run finds a file
+    it does not list. A rewritten marker lists the refusal before anything is removed and
+    exactly what remains at the end.
     """
-    if directory.is_symlink() or not directory.is_dir() or not (directory / MARKER).is_file():
+    if is_link(directory) or (indexed := _indexed_files(directory)) is None:
         return
     marking = not _read_by_the_recipe(directory / MARKER, inputs, warn=True)
-    listed = [name for name in _indexed_files(directory) if name != MARKER]
+    listed = [name for name in indexed if name != MARKER]
     reports = {
         "junit.xml": unfinished_document("guardana.recipe", "the run did not start", reason),
         "report.txt": f"the run did not start: {reason}\n",
@@ -342,6 +351,16 @@ def _mark_refused_in_place(
         reports = {name: text for name, text in reports.items() if name in listed}
     written: list[str] = []
     try:
+        # A case-insensitive disk opens `RUN.JSON` as `run.json`, so names are compared as the
+        # directory spells them.
+        by_a_run = stored_names(directory, listed, _names_in(directory)).keys()
+        for name in [name for name in reports if name not in by_a_run]:
+            if os.path.lexists(directory / name):
+                say(
+                    f"warning: {directory / name} is not a file an earlier run wrote, so it was "
+                    f"left as it is"
+                )
+                del reports[name]
         if marking:
             _stage_into(directory, MARKER, _refused_marker({*listed, *reports}))
         for name, text in reports.items():
@@ -350,17 +369,21 @@ def _mark_refused_in_place(
                 written.append(name)
         removed = _remove_listed(
             directory,
-            [name for name in listed if name not in reports and removes(name)],
+            [name for name in listed if name in by_a_run - reports.keys() and removes(name)],
             inputs,
         )
-        remaining = [name for name in {*listed, *written} if os.path.lexists(directory / name)]
+        remaining = sorted(stored_names(directory, {*listed, *written}, _names_in(directory)))
         if marking:
             _stage_into(directory, MARKER, _refused_marker(remaining))
     except OSError as exc:
-        typer.echo(f"warning: could not mark {directory} as refused: {exc}", err=True)
+        say(f"warning: could not mark {directory} as refused: {exc}")
         return
     marked = [MARKER, *written] if marking else written
     _say_marked(directory, marked, removed, sorted(set(remaining) - set(written)))
+
+
+def _names_in(directory: Path) -> set[str]:
+    return {entry.name for entry in directory.iterdir()}
 
 
 def _remove_listed(directory: Path, names: list[str], inputs: Sequence[Path]) -> list[str]:
@@ -385,7 +408,7 @@ def _say_marked(directory: Path, marked: list[str], removed: list[str], earlier:
         said.append(f"removed the earlier run's {', '.join(sorted(removed))}")
     if earlier:
         said.append(f"it still holds an earlier run's {', '.join(earlier)}, not this run's")
-    typer.echo(f"warning: in {directory}, {'; '.join(said)}", err=True)
+    say(f"warning: in {directory}, {'; '.join(said)}")
 
 
 def _read_by_the_recipe(path: Path, inputs: Sequence[Path], *, warn: bool) -> bool:
@@ -393,7 +416,7 @@ def _read_by_the_recipe(path: Path, inputs: Sequence[Path], *, warn: bool) -> bo
     if not any(same_file(path, given) for given in inputs):
         return False
     if warn:
-        typer.echo(f"warning: {path} is a file the recipe reads, so it was left as it is", err=True)
+        say(f"warning: {path} is a file the recipe reads, so it was left as it is")
     return True
 
 
@@ -416,7 +439,7 @@ def _stage_into(directory: Path, name: str, text: str) -> None:
     staging = Path(tempfile.mkdtemp(prefix=f".{directory.name}.", dir=directory.parent))
     try:
         staged = staging / name
-        staged.write_bytes(text.encode("utf-8"))
+        staged.write_bytes(text.encode("utf-8", "backslashreplace"))
         staged.replace(directory / name)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -426,7 +449,7 @@ def _inside(path: Path, directory: Path) -> bool:
     """Whether `path` is `directory` or lies under it, through a symlink or another case too."""
     try:
         resolved = path.resolve()
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError):
         resolved = path.absolute()
     return any(same_file(ancestor, directory) for ancestor in (resolved, *resolved.parents))
 
@@ -435,20 +458,24 @@ def _refuse_unreadable(path: Path, reason: str) -> None:
     """Mark the artifact an unreadable recipe names as refused, when an earlier run wrote one.
 
     Only a directory whose index lists this recipe's own copy is touched: a mistyped path
-    creates nothing and marks no other recipe's artifact. Every string the recipe holds
+    creates nothing and marks no other recipe's artifact, and neither does one of a file a
+    run writes, which every index lists. Every string the recipe holds
     counts as a file it reads and only the earlier verdict is removed; a recipe that does
     not parse could read any file there, so nothing is touched.
     """
     directory = artifact_directory_of(path)
-    if not path.is_file() or path.name not in _indexed_files(directory):
+    if not is_file(path) or _name_a_run_writes(path) is not None:
+        return
+    if not any(
+        is_one_name(path.parent, path.name, name) for name in _indexed_files(directory) or ()
+    ):
         return
     named = paths_named_leniently(path)
     if named is None:
-        typer.echo(
+        say(
             f"warning: {path} does not parse, so the files it reads are unknown and "
             f"{directory} was left as it is; it still holds an earlier run's files, not "
-            f"this run's",
-            err=True,
+            f"this run's"
         )
         return
     _mark_refused_in_place(
@@ -456,25 +483,21 @@ def _refuse_unreadable(path: Path, reason: str) -> None:
     )
 
 
-def _indexed_files(directory: Path) -> list[str]:
-    """Return the files an artifact's index lists; none when it has no readable index."""
+def _indexed_files(directory: Path) -> list[str] | None:
+    """Return the files an artifact's index lists, or None when `directory` has no index.
+
+    An index that cannot be read, or that this version does not write, counts as none after a
+    warning: what is there is then no artifact this run may mark.
+    """
     try:
-        index = json.loads((directory / MARKER).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    files = index.get("files") if isinstance(index, dict) else None
-    if not isinstance(files, list):
-        return []
-    return [name for name in files if isinstance(name, str) and _plain_name(name)]
+        return read_index(directory)
+    except (ArtifactIndexError, OSError) as exc:
+        say(f"warning: could not mark {directory} as refused: {exc}")
+        return None
 
 
 def _a_directory(path: Path) -> bool:
-    return path.is_dir() and not path.is_symlink()
-
-
-def _plain_name(name: str) -> bool:
-    """Whether an index entry names a file directly inside the directory, never beside it."""
-    return name not in {"", ".", ".."} and "/" not in name and "\\" not in name
+    return is_directory(path) and not is_link(path)
 
 
 def _lock_text(recipe: Recipe) -> tuple[str, Path]:
@@ -506,6 +529,7 @@ def _checked(read: _Read) -> tuple[_Prepared, str]:
 def _prepare(read: _Read) -> _Prepared:
     """Build the registry and the lock of the recipe's run, sending nothing and reading no key."""
     recipe = read.recipe
+    _refuse_a_name_a_run_writes(recipe)
     profile = resolve_profile(recipe.profile, None)
     resolved = resolve_trust(None, None, profile)
     registry = Registry.discover(resolved.trust)
@@ -569,6 +593,36 @@ def _prepare(read: _Read) -> _Prepared:
         plan.shortfall,
         installed,
     )
+
+
+def _refuse_a_name_a_run_writes(recipe: Recipe) -> None:
+    """Refuse a recipe file whose copy in the artifact would take the place of a run's own file.
+
+    The lock is among those files, and one written beside a recipe of its name would replace
+    the recipe itself.
+    """
+    path = recipe.path
+    name = _name_a_run_writes(path)
+    if name is not None:
+        raise _Refusal(
+            f"{path}: a recipe file cannot be named {path.name}, since a run writes its own "
+            f"{name} beside a copy of the recipe; rename the recipe file"
+        )
+    if same_file(path, recipe.lock_path):
+        raise _Refusal(
+            f"{path} and {recipe.lock_path} are the same file, and the lock would replace the "
+            f"recipe; keep the recipe in a file of its own"
+        )
+
+
+def _name_a_run_writes(path: Path) -> str | None:
+    """Return the name of a run's own file that `path` has, in another case too on some disks."""
+    for name in _WRITTEN_BY_A_RUN:
+        if path.name == name or (
+            path.name.casefold() == name.casefold() and same_file(path, path.with_name(name))
+        ):
+            return name
+    return None
 
 
 def _refuse_broken_regressions(registry: Registry, current: RecipeLock) -> None:
@@ -782,7 +836,7 @@ def _run_kind(recipe: Recipe, subject: Target) -> SubjectKind:
 def _exit_if_unpinned(current: RecipeLock) -> None:
     if not current.unpinned:
         return
-    typer.echo(f"warning: {_unpinned(current)}", err=True)
+    say(f"warning: {_unpinned(current)}")
     raise typer.Exit(code=ExitCode.INDETERMINATE)
 
 
@@ -814,14 +868,15 @@ def _reason(exc: Exception) -> str:
 
 def _refuse(recipe: Recipe, reason: str) -> None:
     """Write a refusal over the placeholder, so the artifact is red in every file."""
-    publish(
-        recipe.output,
-        {
-            "report.txt": f"{reason}\n",
-            "junit.xml": unfinished_document("guardana.recipe", "the run did not start", reason),
-        },
-        status="refused",
-    )
+    files = {
+        "report.txt": f"{reason}\n",
+        "junit.xml": unfinished_document("guardana.recipe", "the run did not start", reason),
+    }
+    try:
+        publish(recipe.output, files, status="refused")
+    except OSError as exc:
+        unmarked = f"could not mark {recipe.output} as refused: {with_notes(exc)}"
+        say(f"warning: {unmarked}")
 
 
 def _verify(
@@ -869,7 +924,7 @@ def _carried_out(action: Callable[[], Verification]) -> Verification:
     try:
         return action()
     except RecordingRefusedError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     except UnenforceableBudgetError as exc:
         raise refuse_unenforceable_budget(exc) from exc
@@ -892,17 +947,29 @@ def _publish(
     if prepared.lock.unpinned:
         pins = f"{pins}; {_unpinned(prepared.lock)}"
     files = {
-        "run.json": json.dumps(verification.document(), indent=2) + "\n",
+        _VERDICT: json.dumps(verification.document(), indent=2) + "\n",
         "report.txt": f"{report}\n\n{pins}\n",
         "junit.xml": get_renderer("junit", run=run_manifest).render(verification.result),
         recipe.path.name: recipe_text,
         recipe.lock_path.name: lock_text,
     }
     if verification.exchanges is not None and recipe.keep_exchanges:
-        files["run.exchanges.jsonl"] = render_recording(verification.exchanges)
-    publish(recipe.output, files, status="complete")
-    typer.echo(report)
-    typer.echo(f"artifact: {recipe.output}", err=True)
+        files[_EXCHANGES] = render_recording(verification.exchanges)
+    unwritten: OSError | None = None
+    try:
+        publish(recipe.output, files, status="complete")
+    except OSError as exc:
+        unwritten = exc
+    # A reader that closes the pipe costs the run neither its files nor the reason they are missing.
+    try:
+        typer.echo(report)
+    finally:
+        if unwritten is not None:
+            missing = f"could not write the artifact to {recipe.output}: {with_notes(unwritten)}"
+            say(f"error: {missing}")
+    if unwritten is not None:
+        raise typer.Exit(code=ExitCode.INVALID_USAGE) from unwritten
+    say(f"artifact: {recipe.output}")
 
 
 recipe_app.command(name="lock")(lock)

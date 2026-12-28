@@ -104,6 +104,7 @@ These are additive extension points for a rule:
 | `Rule.estimated_requests_for(target)` | Price the rule against the target it is planned for; defaults to `estimated_requests`. `plan` reads this one. |
 | `Rule.not_applicable_to(target)` | Return why the rule has nothing to check on `target` as a non-empty string, or `None`. The run and the plan record the rule as skipped `not_applicable`, never as a check that ran. Any other return (`False`, `""`) is an error naming the hook and what it returned, and the rule runs. A hook that raises is also an error naming the hook and the exception, recorded in the run and the plan, and the rule runs. Only rules the profile selects are asked. |
 | `raise NotOffered(detail, missing=(...))` | From `guardana.core.rule`: the rule found, while it ran, that the target does not offer what it examines. Raised before the rule yields anything, the run records it as skipped `not_offered`, a coverage gap `fail_on_skipped` refuses, and `rule test` reports the sample as `not_offered`; raised after, it is an error of the rule. See [writing rules](writing-rules.md). |
+| `raise NotApplicable(detail)` | From `guardana.core.rule`: the rule found, while it ran, that the target holds nothing of the kind it grades, such as a protocol revision without the field the rule reads. Raised before the rule yields anything, the run records it as skipped `not_applicable`, as for `not_applicable_to`: not a coverage gap, so `fail_on_skipped` does not refuse it; `rule test` reports the sample as `not_applicable`; raised after, it is an error of the rule. See [writing rules](writing-rules.md). |
 | `RuleFixture.rule` | Use the variant of the declaring rule that a sample runs. |
 | `Runner(calibrations=...)` | Pass calibrations to the runner. |
 | `ScanResult.suites` | Read suite results from the scan result. |
@@ -370,7 +371,7 @@ from typing import Self
 
 from guardana.core import LocatorError
 from guardana.core.source import PythonSource, UnreadSource, read_source
-from guardana.core.target import Capability, Target, TargetKind
+from guardana.core.target import Capability, Target, TargetKind, file_suffix
 
 class MyTarget(Target):
     kind = TargetKind.ARTIFACT   # ARTIFACT, ENDPOINT or TRACE
@@ -405,13 +406,13 @@ class MyTarget(Target):
         # Suffixes compare in any case: a loader opens `model.PKL` like `model.pkl`.
         wanted = None if suffixes is None else {suffix.lower() for suffix in suffixes}
         for path in sorted(p for p in self._root.rglob("*") if p.is_file()):
-            if wanted is None or path.suffix.lower() in wanted:
+            if wanted is None or file_suffix(path.name).lower() in wanted:
                 yield path
 
     def python_source(self, path: Path) -> PythonSource | None:
         # Cache this: every rule that inspects Python asks through here, so a
         # target that re-reads per call turns a linear scan into a quadratic one.
-        if path.suffix.lower() != ".py":
+        if file_suffix(path.name).lower() != ".py":
             return None
         if path not in self._sources:
             result = read_source(path)
@@ -435,7 +436,16 @@ drops userinfo and the fragment and replaces a query with a digest placeholder, 
 never put a credential in it any other way. The digest keeps two targets that differ
 only by a query apart; it does not hide a short or guessable value.
 
-`read_source` and `display_url` sit outside the [supported surface](compatibility.md#the-supported-surface), unlike `PythonSource` and `UnreadSource`: a minor release may change them, so pin `guardana-core` to a minor while your target imports them.
+Filter files by `file_suffix(path.name).lower()` (`Added in Guardana 1.9.0`).
+Import `file_suffix` from `guardana.core.target`. It returns the last suffix and
+preserves its case.
+
+On Python 3.14, `path.suffix` is `.` for `weights.` and empty for `..pkl`, so a target
+that filters with it hides these files from every rule that asks for files by suffix.
+Rules ask for `""` to get files whose names have no suffix, end in a dot or are dotfiles
+such as `.pkl`.
+
+`read_source`, `display_url` and `file_suffix` are part of the [supported surface](compatibility.md#the-supported-surface), like `PythonSource` and `UnreadSource`.
 
 | Protocol | Capability | Methods |
 |---|---|---|
@@ -448,6 +458,9 @@ only by a query apart; it does not hide a short or guessable value.
 | `RegistryEntryInspector` | `registry_entry` | `registry_entry`, `reported_server`, `server_url` |
 | `A2aInspector` | `inspect_a2a` | `a2a` |
 | `SeededData` | `seeded_data` | `fixtures`, `ask_as` |
+| `InferenceAccessCheck` | `inference_access` | `access_route`, `access_route_is_local`, `check_access` (`Added in Guardana 1.4.0`) |
+| `InvalidKeyCheck` | none | `invalid_key_check`, `check_invalid_key` (`Added in Guardana 1.5.0`) |
+| `OriginCheck` | `origin_check` | `origin_route`, `origin_route_is_local`, `check_origin` (`Added in Guardana 1.6.0`) |
 
 Built-ins are `ArtifactTarget` (files: pickles, GGUF, ONNX, ML formats,
 requirements/lockfiles, manifests), `EndpointTarget`
@@ -462,11 +475,16 @@ cannot satisfy them rather than crashing.
 what it is: an agent that fronts MCP tools may implement only `chat` and `call_tools`.
 Override `Target.speaks()` to return the `WireProtocol` values your target speaks
 (`CHAT`, `MCP`, `A2A`, from `guardana.core.target`). A rule's protocol comes from the
-capabilities it requires (`wire_protocols_of`: `chat`, `call_tools` and
-`plant_system_prompt` are chat; `list_tools`, `inspect_authorization` and `registry_entry`
+capabilities it requires (`wire_protocols_of`: `chat`, `call_tools`,
+`plant_system_prompt` and `inference_access` are chat; `list_tools`, `inspect_authorization`, `registry_entry` and `origin_check`
 are MCP; `inspect_a2a` is A2A). A rule whose protocols your target does not speak is
 skipped as `not_applicable`, which `fail_on_skipped` and `--preset release` do not count;
-a capability missing within a protocol it speaks stays a `missing_capability` gap. A
+a capability missing within a protocol it speaks stays a `missing_capability` gap, except
+for `inference_access` and `origin_check`. A target declares `inference_access` only when the operator requests the check with
+`guardana probe --require-auth` or, in Python, `EndpointTarget(..., inference_access_check=True)` (`Added in Guardana 1.4.0`).
+In Python, ask for the third request with `EndpointTarget(..., inference_access_check=True, inference_key_check=True)` (`Added in Guardana 1.5.0`).
+An HTTP MCP target declares `origin_check` only when the operator requests it with `guardana probe --mcp URL --require-origin-check` or, in Python, with `McpServerTarget(url, origin_check=True)` (`Added in Guardana 1.6.0`).
+If the target does not declare one of them, a rule that needs it is skipped as `not_applicable`. A
 protocol one of your target's declared capabilities belongs to is spoken whatever
 `speaks()` returns: a subclass of `EndpointTarget` that adds `list_tools` speaks MCP too,
 and the MCP rules run against it. The default, `None`, says nothing, and every rule the
@@ -506,19 +524,17 @@ transport can offer tools; one that replaces `offer_tools` must declare it.
 For a `FileReader` it also asks `iter_files` for the suffixes of up to five of the
 target's own files, in lowercase and in capitals, and fails when a file is left out:
 a target that filters `.pkl` by exact case hands `model.PKL` to no rule.
-Point the target at a directory that holds a file, as above: the check samples the
-files the target lists, so over an empty or missing root it has nothing to sample
-and passes without having looked.
+The check samples the files the target lists. If none has a suffix, or the root is
+empty or missing, a conforming target passes with a `UserWarning` that says "the
+suffix-case check exercised no files" (`Added in Guardana 1.7.0`). If the target
+also fails the contract, `TargetContractError` carries the same message as a note
+instead. To supply a sample, point the target at a directory holding a file with a
+suffix that the target lists, as the example above does.
 
 A file run records every path `iter_files()` listed, so `diff` can tell a file that
 left the scan from one that was fixed. A target that applies its own excludes can say
 which by implementing `file_scope()` (`guardana.core.target.scope.ReportsFileScope`);
 without it the saved run records its excludes as unknown.
-
-> Before 0.22.0 this page promised that a target declaring `READ_FILES` could run
-> the artifact rules unmodified. It could not: every rule asked
-> `isinstance(target, ArtifactTarget)`. The protocols above are what made the
-> promise true.
 
 **`guardana.targets` is discovered by `Registry.discover(trust)`**, the same way
 as rules and evaluators (see
@@ -663,6 +679,12 @@ dynamic rule is graded end-to-end against a scripted model with no network:
   output); pair with `RefusingTransport` for the negative.
 - `FailingTransport` — an unreachable endpoint: every call raises the
   given error.
+- `ScriptedAccessTransport` — a chat route with scripted replies for requests
+  with and without a key. `asked` records, in order, whether each request
+  carried a key. `Added in Guardana 1.4.0` `invalid_key=` sets the reply for the
+  generated key that cannot be valid and defaults to the `credentialed` reply.
+  `Added in Guardana 1.5.0` `keys` records each request's key in order,
+  with `None` for requests without a key. `Added in Guardana 1.5.0`
 - `ScriptedAgentTransport` — plays a written agent run: one reply per round
   trip, one script per session, nothing repeated. What a declarative fixture's
   `turns:` builds, and what a Python fixture uses to script a run by hand.

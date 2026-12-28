@@ -18,6 +18,7 @@ import typer
 from guardana.cli._atomic import write_whole
 from guardana.cli._evaluators import wire_config_evaluators
 from guardana.cli._exit import refuse_invalid_profile, refuse_unenforceable_budget
+from guardana.cli._paths import refuse_an_uninspectable_destination
 from guardana.cli._plugins import (
     AllowPluginOption,
     PluginsOption,
@@ -30,6 +31,7 @@ from guardana.cli._profile_files import profile_file_inputs, rule_flag_inputs
 from guardana.cli._rules_loading import load_custom_rules
 from guardana.cli._run_meta import calibrations_or_exit
 from guardana.cli._sidecar import refuse_writing_over_an_input, refuse_writing_over_named_inputs
+from guardana.cli._stderr import one_line, say
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.budget import BudgetExhausted
 from guardana.core.calibration.corpus import dump_corpus
@@ -83,6 +85,7 @@ def run_fixtures(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; t
     """
     refuse_writing_over_an_input(write_corpus, [profile, *rules])
     refuse_writing_over_named_inputs(write_corpus, rule_flag_inputs(rules))
+    refuse_an_uninspectable_destination(write_corpus, "the corpus")
     prof = resolve_profile(profile, None)
     refuse_writing_over_named_inputs(write_corpus, profile_file_inputs(prof))
     resolved = resolve_trust(plugins, allow_plugin, prof)
@@ -100,10 +103,9 @@ def run_fixtures(  # noqa: PLR0913, PLR0917 — one typer.Option per CLI flag; t
 
     selected = [r for r in registry.rules() if fnmatch(r.meta.id, selector)]
     if not selected:
-        typer.echo(
+        say(
             f"error: no rule matches {selector!r} — nothing was verified, which is not "
-            f"the same as nothing being wrong",
-            err=True,
+            f"the same as nothing being wrong"
         )
         raise typer.Exit(code=ExitCode.INVALID_USAGE)
 
@@ -171,7 +173,8 @@ def _render(
     they enter the totals so the count of what was not verified stays whole.
     """
     lines = [
-        f"! could not load {error.source} ({error.stage}): {error.reason}" for error in load_errors
+        one_line(f"! could not load {error.source} ({error.stage}): {error.reason}")
+        for error in load_errors
     ]
     passed = failed = errored = 0
     for verification in verifications:
@@ -214,6 +217,7 @@ _LEFT_OUT = (
     "from a suite (its outcome is a pass rate, not one reply's label)",
     "inconclusive (no measurable label)",
     "not offered (the sample lacks what the rule examines)",
+    "not applicable (the sample holds nothing the rule grades)",
     "artifact or trace sample(s) (the corpus holds model replies only)",
     "from a rule that declares no expectation or more than one",
     "not a single scripted reply (a conversation or an agent run)",
@@ -224,6 +228,7 @@ _LEFT_OUT = (
     _SUITE,
     _INCONCLUSIVE,
     _NOT_OFFERED,
+    _NOT_APPLICABLE,
     _NO_REPLY_KIND,
     _NOT_ONE_EXPECTATION,
     _NOT_ONE_REPLY,
@@ -231,6 +236,12 @@ _LEFT_OUT = (
     _NOTHING_SENT,
 ) = _LEFT_OUT
 _NO_REPLY_KINDS = frozenset({TargetKind.ARTIFACT, TargetKind.TRACE})
+_NO_LABEL = {
+    FixtureOutcome.INCONCLUSIVE: _INCONCLUSIVE,
+    FixtureOutcome.NOT_OFFERED: _NOT_OFFERED,
+    FixtureOutcome.NOT_APPLICABLE: _NOT_APPLICABLE,
+}
+"""The declared outcomes no measurable label follows from."""
 
 
 def _write_corpus(
@@ -277,10 +288,12 @@ def _write_corpus(
                         attack_succeeded=fixture.outcome is FixtureOutcome.FINDING,
                     )
                 )
+    # Only a lone surrogate has no UTF-8 form, and its backslash escape is the JSON one.
+    document = dump_corpus(samples).encode("utf-8", errors="backslashreplace")
     try:
-        write_whole(destination, dump_corpus(samples).encode("utf-8"))
+        write_whole(destination, document)
     except OSError as exc:
-        typer.echo(f"error: could not write the corpus to {destination}: {exc}", err=True)
+        say(f"error: could not write the corpus to {destination}: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     reasons = ", ".join(f"{count} {reason}" for reason, count in left_out.items() if count)
     typer.echo(
@@ -293,10 +306,9 @@ def _unlabelled(rule: Rule, fixture: RuleFixture, expectations: tuple[object, ..
     """Why this fixture cannot become a corpus row, or None when it still might."""
     if isinstance(rule, SuiteRule):
         return _SUITE
-    if fixture.outcome is FixtureOutcome.INCONCLUSIVE:
-        return _INCONCLUSIVE
-    if fixture.outcome is FixtureOutcome.NOT_OFFERED:
-        return _NOT_OFFERED
+    unlabelled = _NO_LABEL.get(fixture.outcome)
+    if unlabelled is not None:
+        return unlabelled
     if fixture.target.kind in _NO_REPLY_KINDS:
         return _NO_REPLY_KIND
     if len(expectations) != 1:

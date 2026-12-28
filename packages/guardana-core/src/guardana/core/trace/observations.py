@@ -105,6 +105,8 @@ class ObservationRead:
     passed: int = 0
     skipped_metadata: int = 0
     unreadable: tuple[str, ...] = ()
+    target: str | None = None
+    """What the document as a whole says the producer was pointed at; None when it names nothing."""
 
 
 def detect_observation_dialect(path: Path) -> ObservationDialect:
@@ -115,7 +117,11 @@ def detect_observation_dialect(path: Path) -> ObservationDialect:
     writes JSONL whose records carry `entry_type`. A file matching none of them is
     refused rather than read as empty, because empty reads as clean.
     """
-    text = _read(path)
+    return _detect_in(_read(path), path)
+
+
+def _detect_in(text: str, path: Path) -> ObservationDialect:
+    """Detect the dialect of a document already read, so one read serves detection and import."""
     stripped = text.lstrip()
     if stripped.startswith("{"):
         document = _first_object(text, path)
@@ -140,9 +146,11 @@ def read_observations(path: Path, dialect: ObservationDialect | None = None) -> 
     """
     from guardana.core.trace import _foreign  # noqa: PLC0415 — one import cycle, broken here
 
-    chosen = dialect if dialect is not None else detect_observation_dialect(path)
+    # One bounded read supplies detection, the digest and the import, so all three see the
+    # same bytes even when the file is replaced while the command runs.
     data = _read_bytes(path)
     text = _decoded(data, path)
+    chosen = dialect if dialect is not None else _detect_in(text, path)
     if chosen is ObservationDialect.GARAK:
         read = _foreign.read_garak(text, path)
     elif chosen is ObservationDialect.PROMPTFOO:
@@ -192,7 +200,7 @@ def _first_object(text: str, path: Path) -> Mapping[str, Any]:
     A single JSON object and a JSONL stream whose first record is an object are both
     valid inputs, and telling them apart is exactly what detection is for.
     """
-    for candidate in (text, text.splitlines()[0] if text.splitlines() else ""):
+    for candidate in (text, text.split("\n", 1)[0]):
         try:
             parsed = json.loads(candidate)
         except json.JSONDecodeError:

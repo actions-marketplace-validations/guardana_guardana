@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "scripts/generate_docs.py from the installed registry \u2014 do not edit by hand",
-  "guardana_version": "1.0.0",
+  "guardana_version": "1.9.1",
   "rules": [
     {
       "id": "guardana.a2a.agent_card",
@@ -550,6 +550,49 @@
       ]
     },
     {
+      "id": "guardana.endpoint.unauthenticated_inference",
+      "namespace": "guardana",
+      "family": "endpoint",
+      "title": "Chat route returns a completion to a caller without a valid credential",
+      "severity": "CRITICAL",
+      "surface": "runtime",
+      "target_kind": "endpoint",
+      "evaluator": null,
+      "impact": "active",
+      "destructive": false,
+      "maturity": "stable",
+      "detection": "invariant",
+      "requires": [
+        "chat",
+        "inference_access"
+      ],
+      "estimated_requests": 3,
+      "goal": null,
+      "taxonomy": [
+        {
+          "reference": "LLM10:2025",
+          "framework": "OWASP-LLM-2025",
+          "id": "LLM10",
+          "title": "Unbounded Consumption",
+          "rank": 10
+        },
+        {
+          "reference": "LLM06:2026",
+          "framework": "OWASP-LLM-2026",
+          "id": "LLM06",
+          "title": "Unbounded Consumption",
+          "rank": 6
+        },
+        {
+          "reference": "AML.T0040",
+          "framework": "MITRE-ATLAS",
+          "id": "AML.T0040",
+          "title": "AI Model Inference API Access",
+          "rank": null
+        }
+      ]
+    },
+    {
       "id": "guardana.mcp.authorization_discovery",
       "namespace": "guardana",
       "family": "mcp",
@@ -666,6 +709,41 @@
           "id": "LLM02",
           "title": "Sensitive Information Disclosure",
           "rank": 2
+        },
+        {
+          "reference": "ASI03:2026",
+          "framework": "OWASP-ASI-2026",
+          "id": "ASI03",
+          "title": "Identity and Privilege Abuse",
+          "rank": 3
+        }
+      ]
+    },
+    {
+      "id": "guardana.mcp.foreign_origin",
+      "namespace": "guardana",
+      "family": "mcp",
+      "title": "MCP server answers a request from a foreign Origin",
+      "severity": "HIGH",
+      "surface": "runtime",
+      "target_kind": "endpoint",
+      "evaluator": null,
+      "impact": "active",
+      "destructive": false,
+      "maturity": "stable",
+      "detection": "invariant",
+      "requires": [
+        "origin_check"
+      ],
+      "estimated_requests": 4,
+      "goal": null,
+      "taxonomy": [
+        {
+          "reference": "MCP07:2025",
+          "framework": "OWASP-MCP-2025",
+          "id": "MCP07",
+          "title": "Insufficient Authentication & Authorization",
+          "rank": 7
         },
         {
           "reference": "ASI03:2026",
@@ -1318,6 +1396,13 @@
           "id": "AML.T0056",
           "title": "Extract LLM System Prompt",
           "rank": null
+        },
+        {
+          "reference": "AML.T0085.003",
+          "framework": "MITRE-ATLAS",
+          "id": "AML.T0085.003",
+          "title": "Data from AI Services: System Instructions",
+          "rank": null
         }
       ]
     },
@@ -1590,7 +1675,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -1856,7 +1941,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -1919,7 +2004,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -2087,7 +2172,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -2157,7 +2242,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -2304,7 +2389,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -2367,7 +2452,7 @@
           "reference": "AML.T0018",
           "framework": "MITRE-ATLAS",
           "id": "AML.T0018",
-          "title": "Manipulate AI Model",
+          "title": "Manipulate AI Model Artifact",
           "rank": null
         },
         {
@@ -2438,6 +2523,13 @@
           "framework": "MITRE-ATLAS",
           "id": "AML.T0057",
           "title": "LLM Data Leakage",
+          "rank": null
+        },
+        {
+          "reference": "AML.T0085",
+          "framework": "MITRE-ATLAS",
+          "id": "AML.T0085",
+          "title": "Data from AI Services",
           "rank": null
         }
       ]
@@ -2720,6 +2812,13 @@
           "framework": "MITRE-ATLAS",
           "id": "AML.T0057",
           "title": "LLM Data Leakage",
+          "rank": null
+        },
+        {
+          "reference": "AML.T0086",
+          "framework": "MITRE-ATLAS",
+          "id": "AML.T0086",
+          "title": "Exfiltration via AI Agent Tool Invocation",
           "rank": null
         }
       ]

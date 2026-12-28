@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/usage-diff">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html" aria-current="page">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html" aria-current="page">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -216,8 +224,8 @@ guardana probe --url http://localhost:11434 --model llama4 \
 
 guardana diff monday.json friday.json
 </code></pre>
-<p>A side that cannot be read — not a regular file, over 256 MiB, or not a Guardana run — makes
-the pair incomparable (exit <code>2</code>).</p>
+<p>A side that cannot be read (not a regular file, over 256 MiB, not a Guardana run, or a run
+with a field of the wrong type) makes the pair incomparable (exit <code>2</code>).</p>
 <p>Use <code>--output</code> rather than a shell redirect. A redirect in PowerShell writes
 UTF-16, which the reader on the other end cannot parse, and the corruption
 surfaces a day later far from its cause.</p>
@@ -238,12 +246,12 @@ guardana diff before.json after.json
 <tbody>
 <tr>
 <td><code>0</code></td>
-<td>No regression meets both the policy's severity bar and <code>min_confidence</code>, and none lacks evidence; regressions below either bar are still printed</td>
+<td>No regression has a single finding that meets both the policy's severity bar and <code>min_confidence</code>, and none lacks evidence to weigh. Regressions below either bar are still printed.</td>
 <td>pass</td>
 </tr>
 <tr>
 <td><code>1</code></td>
-<td>A regression meets both the policy's severity bar and <code>min_confidence</code>, or lacks evidence to weigh</td>
+<td>A regression has a single finding that meets both the policy's severity bar and <code>min_confidence</code>, or a regression lacks evidence to weigh.</td>
 <td><strong>fail</strong></td>
 </tr>
 <tr>
@@ -263,6 +271,10 @@ verifying nothing.</p>
 <p>You will also see <code>2</code> when either run recorded an error — a refused pack, a rule that
 raised, a file nobody could read. Those checks never ran, so a finding missing from that
 run is unknown rather than fixed, and the error's source is named.</p>
+<p>You will also see <code>2</code> when either run contains a quality suite that declined to
+conclude and no baseline accepted that suite. The suite's decision is unknown, so the
+comparison cannot treat its result as clean. The message names the suite and
+identifies the first or second run.</p>
 <p>You will also see <code>2</code> when a rule made a different number of attempts per case in the
 two runs — <code>trials changed 1 → 5</code> names it. More attempts find more failures, so the
 difference is sampling, not a regression, and the rule is left out of the comparison
@@ -299,7 +311,7 @@ the rule itself — which is why swapping <code>llama3</code> for <code>llama4</
 </tr>
 <tr>
 <td><code>coverage_lost</code></td>
-<td>A rule that ran before did not run this time. Whatever it would have found is unknown, not absent.</td>
+<td>A rule that ran before did not run this time. Whatever it would have found is unknown, not absent. A rule with no finding, unverified result, waived finding, measured case or suite conclusion in the first run that was skipped <code>not_applicable</code> in the second is not counted, and the diff names it in a note with the skip's detail.</td>
 </tr>
 <tr>
 <td><code>left_scan</code></td>
@@ -334,7 +346,8 @@ off, and a scanner nobody runs is the worst outcome available.</p>
 or it does not, and that is far steadier than how many prompts it failed. A
 falling count is reported as <code>count_changed</code> and never gates on its own. When both runs record file scope, a rising count with more unwaived static findings at the same rule and file is an <code>appeared</code> regression, as is an unwaived finding whose evidence the earlier run does not report there, even if the count stays the same. Findings that differ only in characters their evidence hides cannot be told apart.</p>
 <p>The second filter is confidence. Your policy's <code>min_confidence</code> applies to
-regressions backed by a graded verdict, so a shaky judge cannot stop a deploy.</p>
+findings backed by a graded verdict, and a regression fails only when one of its
+findings clears both bars, so a shaky judge cannot stop a deploy.</p>
 <p><strong>Neither filter applies to <code>blinded</code>, <code>coverage_lost</code> or <code>left_scan</code></strong>, and severity is the one
 that mattered. An ungraded result carries confidence 0.0 by definition, and it keeps
 whatever severity its rule declares — so an artifact nobody could read is a <code>LOW</code>
@@ -420,7 +433,8 @@ schema 14 was given no fixtures.</p>
   run: guardana diff baseline.json current.json --preset ci
 </code></pre>
 <p>Keep <code>baseline.json</code> wherever your CI keeps artifacts, and refresh it when you
-accept a change. A <code>2</code> means the pair could not be compared — treat it exactly
+accept a change. The <a href="adopt-guardana.html#evidence-checklist">evidence checklist</a> lists what to
+keep beside it. A <code>2</code> means the pair could not be compared — treat it exactly
 like a <code>1</code> until you have read why.</p>
 <h2 id="what-it-does-not-do">What it does not do</h2>
 <ul>
@@ -439,14 +453,19 @@ inventory, not a gate.</li>
 <li><a href="profiles.html"><code>profiles.md</code></a> — the <code>fail_on</code> bars this command reads</li>
 </ul>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/usage-diff.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/usage-diff.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

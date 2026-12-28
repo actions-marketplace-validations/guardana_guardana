@@ -9,19 +9,26 @@
 <link rel="alternate" type="application/atom+xml" title="Guardana notes" href="/notes/feed.xml">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="/assets/site.css">
 <link rel="stylesheet" href="/docs/docs.css">
 <style>main.notes{margin:0 auto;padding:34px 20px 88px}.notes-index{list-style:none;padding:0}.notes-index li{margin:0 0 26px}.notes-index time,.notes time{color:var(--faint);font-size:14px}.notes-index h2{font-size:21px;margin:2px 0 4px;border:0;padding:0}.notes-index p{margin:0;color:var(--muted)}</style>
 </head>
 <body>
-<header class="top"><div class="bar">
-<a class="mark" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="/docs/">Docs</a>
+<header class="top"><div class="w">
+<a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<nav class="links" aria-label="Primary">
+<a href="/docs/" class="sm-keep">Docs</a>
+<a href="/docs/rules/" class="sm-keep">Rules</a>
 <a href="/notes/">Notes</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <main class="notes">
-<p class="crumb"><a href="/notes/">Notes</a> · <time datetime="2026-10-20">2026-10-20</time></p><h1>Clean-install offline first run (#138)</h1><p class="lede">The offline first-run proof passed all 12 cells across Linux, macOS and Windows, each with 14 of 14 steps.</p><p>The maintainer ran this proof with Guardana 1.0.0rc5 from PyPI, using proof scripts at commit <code>91196fd6</code>. The <a href="https://github.com/guardana/guardana/actions/runs/39424046832">workflow run</a> records the results.</p>
+<p class="crumb"><a href="/notes/">Notes</a> · <time datetime="2026-11-06">2026-11-06</time></p><h1>Clean-install offline first run (#138)</h1><p class="lede">The offline first-run proof passed all 12 cells across Linux, macOS and Windows, each with 14 of 14 steps.</p><p>The maintainer ran this proof with Guardana 1.2.0 from PyPI, using proof scripts at commit <code>8714c59c</code>. The <a href="https://github.com/guardana/guardana/actions/runs/42243442503">workflow run</a> records the results.</p>
 <h2 id="installation-and-platforms">Installation and platforms</h2>
 <p>The workflow, <code>.github/workflows/proofs.yml</code>, was dispatched with the version. The checkout supplied only the proof scripts in <code>scripts/proofs/</code>. Every package came from pypi.org.</p>
 <p>The twelve cells covered Python 3.11 and 3.13, each with pip and uv, on three platforms:</p>
@@ -30,13 +37,13 @@
 <li>macOS 15 on arm64.</li>
 <li>Windows Server 2025.</li>
 </ul>
-<p>The installation followed <code>docs/install.md</code> for a candidate release. With pip:</p>
+<p>The installation followed <code>docs/install.md</code>. With pip:</p>
 <pre><code class="language-console">$ python -m venv .venv
-$ .venv/bin/python -m pip install --pre guardana-cli==1.0.0rc5
+$ .venv/bin/python -m pip install guardana-cli==1.2.0
 </code></pre>
 <p>With uv:</p>
 <pre><code class="language-console">$ uv init --bare
-$ uv add --prerelease allow guardana-cli==1.0.0rc5
+$ uv add guardana-cli==1.2.0
 </code></pre>
 <p>Both installers named pypi.org. Each installer's own report showed that every file came from files.pythonhosted.org, with a sha256.</p>
 <h2 id="network-cut">Network cut</h2>
@@ -68,24 +75,30 @@ $ guardana rule test --rules checks 'starter.*'
 <p>It exited with code 0 and reported:</p>
 <pre><code class="language-text">1 rule(s); 4 fixture(s) passed, 0 failed, 0 could not run. 0 rule(s) not fully sampled.
 </code></pre>
-<h2 id="results-and-windows-limitations">Results and Windows limitations</h2>
+<h2 id="results">Results</h2>
 <pre><code class="language-text">Linux:   4 of 4 cells passed; 14 of 14 steps each
 macOS:   4 of 4 cells passed; 14 of 14 steps each
 Windows: 4 of 4 cells passed; 14 of 14 steps each
 </code></pre>
-<p>On Windows, with output going to a pipe in the ANSI code page, cp1252, <code>guardana diff</code> and <code>guardana doctor</code> no longer end with exit 5. Since 1.0.0rc4 Guardana writes UTF-8 when the output stream cannot carry a character. Every Windows step now exits with the code the starter README states. The comparison holds with a recorded known difference: <code>guardana diff before.json after.json</code> exits <code>1</code> as the README states, but names the file <code>model\weights.pkl</code> where the README shows <code>weights.pkl</code>. The other steps passed with the network cut. The workflow requires the Windows cells to pass.</p>
-<p>Runs written on Windows record <code>model\weights.pkl</code>, where Linux and macOS record <code>model/weights.pkl</code>. A finding's fingerprint follows that path, so baselines do not carry between Windows and the other platforms. This known difference is tracked in #167.</p>
+<p>Every Windows step exited with the code the starter README states. The <code>guardana diff</code> and <code>guardana doctor</code> output included non-ASCII characters, and the commands exited with codes 1 and 0. The steps passed with the network cut by Windows Firewall.</p>
 <h2 id="saved-evidence">Saved evidence</h2>
 <p>Each cell has a JSON record containing every step's command, exit code and a short output excerpt. These records and the two saved scan runs are uploaded as artifacts of the workflow run. Artifacts are kept for 90 days.</p>
 <h2 id="what-this-proof-does-not-show">What this proof does not show</h2>
 <p>This proof does not show how people new to Guardana experience a first run. That is the first-run study in <code>docs/studies</code>, which needs real participants. It does not show adoption.</p>
 <p>On Windows, it does not show that an executable other than the blocked <code>python.exe</code> and <code>guardana.exe</code> stays offline. On Linux, it does not show an Ubuntu userspace: the containers use Debian userspace.</p>
 
+<p class="pagefoot"><a href="/notes/feed.xml">Atom feed</a></p>
 </main>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana · Apache-2.0</span>
-<a href="/notes/feed.xml">Atom feed</a>
-<a href="/llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="/assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="/assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="/">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="/docs/">Documentation</a></li><li><a href="/docs/rules/">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="/notes/">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="/llms.txt">llms.txt</a></li><li><a href="/sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

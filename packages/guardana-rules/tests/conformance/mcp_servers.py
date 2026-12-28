@@ -3,7 +3,8 @@
 The wire, era routing, sessions, caching hints, bearer middleware and protected-resource
 metadata are the SDK's. Each factory writes only the policy its row is about, through the
 seams the SDK offers: a replaced handler, a `Server.middleware`, `cache_hints`,
-`extensions`, a `get_capabilities` override, or a static metadata document.
+`extensions`, a `get_capabilities` override, its transport security settings, or a
+static metadata document.
 """
 
 import json
@@ -18,6 +19,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.caching import CacheableMethod, CacheHint
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.lowlevel import NotificationOptions, Server
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.auth import OAuthMetadata
 from mcp.shared.exceptions import MCPError
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
@@ -185,14 +187,17 @@ def _app(  # noqa: PLR0913 — the server, and one keyword per way its row serve
     metadata: OAuthMetadataDocument | None = None,
     json_response: bool = False,
     anonymous: frozenset[str] = frozenset(),
+    security: TransportSecuritySettings | None = None,
 ) -> ASGIApp:
     """Serve `server` over Streamable HTTP, behind the SDK's bearer middleware unless open.
 
     The JSON-RPC methods in `anonymous` pass the bearer requirement without a credential.
+    `security` replaces the Host and Origin checks the SDK turns on by itself for a
+    server bound to loopback.
     """
     if tokens is None:
         return server.streamable_http_app(
-            streamable_http_path=MCP_PATH, json_response=json_response
+            streamable_http_path=MCP_PATH, json_response=json_response, transport_security=security
         )
     auth = AuthSettings.model_validate(
         {
@@ -208,6 +213,7 @@ def _app(  # noqa: PLR0913 — the server, and one keyword per way its row serve
         auth=auth,
         token_verifier=tokens,
         custom_starlette_routes=[document.route()],
+        transport_security=security,
     )
     if anonymous:
         for route in app.routes:
@@ -229,6 +235,34 @@ def modern_only_gated(origin: Origin) -> ASGIApp:
 def dual_era_gated(origin: Origin) -> ASGIApp:
     """Both revisions, as the SDK serves them by default, gated by `CREDENTIAL`."""
     return _app(origin, _server())
+
+
+REAL_ORIGIN = "https://app.example.com"
+"""The one browser origin the Origin-checking servers admit."""
+_ORIGIN_CHECKED = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=["127.0.0.1:*"],
+    allowed_origins=[REAL_ORIGIN],
+)
+_ORIGIN_UNCHECKED = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+
+
+def checking_origin(*, modern: bool, checked: bool, gated: bool) -> Factory:
+    """One revision only, with the SDK's Origin check on or off, open or gated by `CREDENTIAL`.
+
+    A checked server admits only `REAL_ORIGIN` and a request carrying no Origin at all.
+    """
+
+    def build(origin: Origin) -> ASGIApp:
+        server = _modern_only(_server()) if modern else _legacy_only(_server())
+        return _app(
+            origin,
+            server,
+            tokens=_OPERATOR_ONLY if gated else None,
+            security=_ORIGIN_CHECKED if checked else _ORIGIN_UNCHECKED,
+        )
+
+    return build
 
 
 def open_server(origin: Origin) -> ASGIApp:
@@ -454,6 +488,47 @@ class _FailFirstHandshake:
 def dual_era_failing_first_handshake(origin: Origin) -> ASGIApp:
     """Both revisions, gated, answering its first `initialize` with `503` and `-32603`."""
     return _FailFirstHandshake(dual_era_gated(origin))
+
+
+class _AnswersDiscovery:
+    """Give `server/discover` a fixed status and JSON-RPC error; serve everything else."""
+
+    def __init__(self, app: ASGIApp, *, status: int, code: int, reply_id: object = 1) -> None:
+        self._app = app
+        self._status = status
+        self._code = code
+        self._reply_id = reply_id
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST":
+            await self._app(scope, receive, send)
+            return
+        body, replay = await _body_of(receive)
+        if _method_of(body) != "server/discover":
+            await self._app(scope, replay, send)
+            return
+        error = {"code": self._code, "message": "answered by the fixture"}
+        response = JSONResponse(
+            {"jsonrpc": "2.0", "id": self._reply_id, "error": error}, status_code=self._status
+        )
+        await response(scope, replay, send)
+
+
+def legacy_failing_discovery(origin: Origin) -> ASGIApp:
+    """Only the handshake era, gated, whose `server/discover` fails with `503` and `-32603`."""
+    return _AnswersDiscovery(legacy_only_gated(origin), status=503, code=types.INTERNAL_ERROR)
+
+
+def legacy_refusing_discovery_python(origin: Origin) -> ASGIApp:
+    """Only the handshake era, gated, refusing `server/discover` as the Python SDK does."""
+    return _AnswersDiscovery(
+        legacy_only_gated(origin), status=400, code=-32600, reply_id="server-error"
+    )
+
+
+def legacy_refusing_discovery_typescript(origin: Origin) -> ASGIApp:
+    """Only the handshake era, gated, refusing `server/discover` as the TypeScript SDK does."""
+    return _AnswersDiscovery(legacy_only_gated(origin), status=400, code=-32000, reply_id=None)
 
 
 NOW_SUPPORTED = (LEGACY_REVISION,)

@@ -12,6 +12,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 import yaml
+from guardana.core._yaml import load_yaml
 from guardana.core.dataset import (
     REGRESSION_TAG,
     Dataset,
@@ -92,7 +93,7 @@ def open_suite(path: Path) -> SuiteFile:
     """
     try:
         source = path.read_text(encoding="utf-8")
-        raw = yaml.safe_load(source)
+        raw = load_yaml(source)
     except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
         raise PromotionRefusedError(f"{path} could not be read as YAML: {exc}") from exc
     if not isinstance(raw, dict):
@@ -240,7 +241,12 @@ def promote(suite: SuiteFile, case: DatasetCase, version: str) -> Promotion:
             f"--version {version} is the dataset's current version; a new case is a new version"
         )
     line = render_case(case)
-    size = len(line.encode("utf-8"))
+    try:
+        size = len(line.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise PromotionRefusedError(
+            "the case holds a lone surrogate, which a dataset written as UTF-8 cannot"
+        ) from exc
     if size > MAX_RECORD_BYTES:
         raise PromotionRefusedError(
             f"the case would be a {size}-byte line, over the dataset's {MAX_RECORD_BYTES}-byte "

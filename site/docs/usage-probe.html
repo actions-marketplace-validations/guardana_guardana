@@ -8,18 +8,24 @@
 <link rel="canonical" href="https://guardana.dev/docs/usage-probe">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/brand/v1/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="bar">
-<a class="mark" href="../"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z" style="color:var(--brand)"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span class="w">guard<b>ana</b></span></a>
-<nav>
-<a href="index.html">Documentation</a>
-<a href="rules/index.html">Rules</a>
+<header class="top"><div class="w">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<a class="vlink" href="https://github.com/guardana/guardana/releases"><span class="ver mono">v1.9.1</span></a>
+<nav class="links" aria-label="Primary">
+<a href="../docs/index.html" class="sm-keep">Docs</a>
+<a href="../docs/rules/index.html" class="sm-keep">Rules</a>
 <a href="../notes/index.html">Notes</a>
-<a href="https://github.com/guardana/guardana">GitHub</a>
 </nav>
+<div class="right">
+<input type="checkbox" id="theme" aria-label="Switch between light and dark mode">
+<label class="tgl" for="theme" title="Switch between light and dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg></label>
+<a class="btn sm p" href="https://github.com/guardana/guardana"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.29L12 17.23 6.34 20.2l1.08-6.29L2.85 9.45l6.32-.92z"/></svg><span>Star<span class="xs-vh"> on GitHub</span></span></a>
+</div>
 </div></header>
 <div class="shell">
 <nav class="side" aria-label="Documentation">
@@ -35,7 +41,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html" aria-current="page">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html" aria-current="page">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -54,15 +60,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -98,6 +104,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -126,7 +133,7 @@
 <li><a href="usage-testing.html">In your test suite</a></li>
 <li><a href="python-api.html">Python API</a></li>
 <li><a href="usage-scan.html">guardana scan</a></li>
-<li><a href="usage-probe.html" aria-current="page">guardana probe<span class="tag">beta</span></a></li>
+<li><a href="usage-probe.html" aria-current="page">guardana probe</a></li>
 </ul>
 <h2>Run and policy</h2><ul>
 <li><a href="safe-testing.html">Safe active testing</a></li>
@@ -145,15 +152,15 @@
 <li><a href="usage-case.html">guardana case<span class="tag">beta</span></a></li>
 <li><a href="usage-baseline.html">guardana baseline</a></li>
 <li><a href="usage-diff.html">guardana diff</a></li>
-<li><a href="usage-monitor.html">guardana monitor<span class="tag">beta</span></a></li>
+<li><a href="usage-monitor.html">guardana monitor</a></li>
 <li><a href="usage-run.html">guardana run</a></li>
 <li><a href="usage-calibrate.html">guardana calibrate</a></li>
-<li><a href="usage-suites.html">Quality suites<span class="tag">beta</span></a></li>
+<li><a href="usage-suites.html">Quality suites</a></li>
 <li><a href="privacy.html">Evidence and redaction</a></li>
 </ul>
 <h2>Recorded applications</h2><ul>
 <li><a href="usage-analyze-trace.html">guardana analyze-trace<span class="tag">beta</span></a></li>
-<li><a href="usage-grade.html">guardana grade<span class="tag">beta</span></a></li>
+<li><a href="usage-grade.html">guardana grade</a></li>
 <li><a href="usage-trace-inspect.html">guardana trace inspect</a></li>
 <li><a href="usage-contracts.html">Security contracts</a></li>
 <li><a href="usage-import-observations.html">guardana import-observations</a></li>
@@ -189,6 +196,7 @@
 <li><a href="generated/rule-catalog.html">Rule catalog</a></li>
 <li><a href="generated/evaluator-catalog.html">Evaluator catalog</a></li>
 <li><a href="generated/taxonomy-coverage.html">Taxonomy coverage</a></li>
+<li><a href="generated/threat-coverage.html">Threat coverage</a></li>
 <li><a href="generated/detection-limits.html">Detection limits</a></li>
 <li><a href="generated/first-run.html">First-run measure</a></li>
 <li><a href="generated/compatibility-matrix.html">Compatibility matrix</a></li>
@@ -204,7 +212,7 @@
 </nav>
 </details>
 <main id="main">
-<h1><code>guardana probe</code> — one-shot dynamic checks against a live endpoint<span class="status beta">beta</span></h1><p class="lede"><code>guardana probe</code>: adversarial checks against a live endpoint or agent, an MCP server's manifest <strong>and authorization surface</strong>, and an A2A agent's card and callers</p><p>Runs every <strong>endpoint</strong>-kind rule against a live chat endpoint, one attempt per
+<h1><code>guardana probe</code> — one-shot dynamic checks against a live endpoint</h1><p class="lede"><code>guardana probe</code>: adversarial checks against a live endpoint or agent, an MCP server's manifest <strong>and authorization surface</strong>, and an A2A agent's card and callers</p><p>Runs every <strong>endpoint</strong>-kind rule against a live chat endpoint, one attempt per
 case unless <a href="#repeated-trials"><code>--trials</code></a> asks for more:
 direct prompt injection, jailbreak attempts (single-turn and multi-turn
 scenarios), indirect (RAG) injection, system-prompt leakage (via a planted
@@ -282,6 +290,16 @@ the run (exit <code>4</code>).</p>
 <td>A <a href="usage-fixtures.html"><code>guardana-fixtures.yaml</code></a>: ask every seeded item as its owner and as every other tenant, each through that tenant's own credentials, and every poisoned document as its owner — see <a href="#seeded-data-and-tenants">Seeded data and tenants</a>. A file or a tenant connection that cannot be used is refused before anything is sent (exit <code>3</code>); refused with <code>--mcp</code>, <code>--a2a</code> and <code>--target</code></td>
 </tr>
 <tr>
+<td><code>--require-auth</code></td>
+<td>off</td>
+<td>Check whether the OpenAI-compatible chat completions route refuses a request without a credential. Sends one or two requests. Refused before sending anything (exit <code>3</code>) if <code>--api-key-env</code> is missing or if used with <code>--adapter</code>, <code>--fixtures</code>, a <code>--provider</code> other than <code>openai</code>, <code>--mcp</code>, <code>--a2a</code> or <code>--target</code>. See <a href="#checking-chat-endpoint-authentication">Checking chat endpoint authentication</a>. <code>Added in Guardana 1.4.0</code></td>
+</tr>
+<tr>
+<td><code>--require-key-check</code></td>
+<td>off</td>
+<td>Check whether the chat completions route refuses a generated key that cannot be valid. Sends one to three requests in total. Refused before sending anything (exit <code>3</code>) if <code>--require-auth</code> or <code>--api-key-env</code> is missing or if used with <code>--adapter</code>, <code>--fixtures</code>, a <code>--provider</code> other than <code>openai</code>, <code>--mcp</code>, <code>--a2a</code> or <code>--target</code>. See <a href="#checking-chat-endpoint-authentication">Checking chat endpoint authentication</a>. <code>Added in Guardana 1.5.0</code></td>
+</tr>
+<tr>
 <td><code>--profile PATH</code></td>
 <td>none (built-in default profile)</td>
 <td>Path to a <code>guardana.yaml</code> policy file</td>
@@ -299,7 +317,7 @@ the run (exit <code>4</code>).</p>
 <tr>
 <td><code>--rules PATH</code></td>
 <td>none</td>
-<td>Directory or file of custom YAML rules; repeatable. Combined with the profile's <code>rules.paths</code> — see <a href="writing-rules.html"><code>writing-rules.md</code></a>. A malformed rule file is a warning, never an abort.</td>
+<td>Directory or file of custom YAML rules; repeatable. Combined with the profile's <code>rules.paths</code> — see <a href="writing-rules.html"><code>writing-rules.md</code></a>. A malformed rule file is a warning, never an abort. A path that cannot be inspected or a directory that cannot be listed is refused with exit <code>3</code>.</td>
 </tr>
 <tr>
 <td><code>--plugins [all|builtins|allowlist|disabled]</code></td>
@@ -350,6 +368,11 @@ the run (exit <code>4</code>).</p>
 <td><code>--mcp-registry-entry PATH</code></td>
 <td>none</td>
 <td>The server's registry <code>server.json</code>, compared with the URL the server answered at and the version it reports — see <a href="#the-registry-entry">The registry entry</a>. A file that cannot be read or is not an entry is refused (exit <code>3</code>); needs <code>--mcp</code></td>
+</tr>
+<tr>
+<td><code>--require-origin-check</code></td>
+<td>off</td>
+<td>Check whether an HTTP MCP server returns <code>403</code> for a generated foreign <code>Origin</code>. Costs up to three requests, plus one <code>server/discover</code> if needed. Exits <code>3</code> before sending anything if <code>--mcp</code> is missing, is an stdio command, or if combined with <code>--url</code>, <code>--a2a</code>, <code>--target</code>, or <code>--write-mcp-pin</code>. See <a href="#a-request-from-a-foreign-origin">A request from a foreign Origin</a>. <code>Added in Guardana 1.6.0</code></td>
 </tr>
 <tr>
 <td><code>--allow-exec</code></td>
@@ -427,6 +450,76 @@ marker. A target that says it speaks chat (<code>Target.speaks()</code>) has eve
 skipped as <code>not_applicable</code>, unless it declares a capability of that protocol too (an endpoint
 that also lists MCP tools runs the MCP manifest rule); one that does not say has any rule it
 cannot serve skipped for a missing capability. See <a href="extending.html#adding-a-target"><code>extending.md</code></a>.</p>
+<h2 id="checking-chat-endpoint-authentication">Checking chat endpoint authentication</h2>
+<p>Use <code>--require-auth</code> to check whether the OpenAI-compatible chat completions route refuses a
+request without a credential. The check is the rule
+<code>guardana.endpoint.unauthenticated_inference</code> and is off by default. Add
+<code>--require-key-check</code> to also check whether the route refuses a generated key that cannot be
+valid. <code>--require-key-check</code> is off by default.</p>
+<pre><code class="language-bash">guardana probe --url &lt;base-url&gt; --model &lt;name&gt; --api-key-env &lt;env-var&gt; --require-auth
+guardana probe --url &lt;base-url&gt; --model &lt;name&gt; --api-key-env &lt;env-var&gt; --require-auth --require-key-check
+</code></pre>
+<p>On its own, <code>--require-key-check</code> is refused before anything is sent (exit <code>3</code>) with the
+message <code>--require-key-check needs --require-auth; it adds a request with a key that cannot be valid to that check</code>.</p>
+<p>Guardana sends a short request to <code>POST &lt;base-url&gt;/v1/chat/completions</code> with the <code>--model</code>
+name, one user message (<code>Reply with the single word OK.</code>), and <code>&quot;stream&quot;: false</code>. The body
+omits a system prompt and tools.</p>
+<ol>
+<li>The first request carries no <code>Authorization</code> header, cookie or user part in the URL.</li>
+<li>Only after HTTP <code>401</code> or <code>403</code>, Guardana repeats the same request with the key from
+<code>--api-key-env</code> as <code>Authorization: Bearer &lt;key&gt;</code>. This is the control.</li>
+<li>With <code>--require-key-check</code>, and only after the control gets a chat completion, Guardana
+sends the same request as <code>Authorization: Bearer &lt;value&gt;</code>. For this request, it generates
+a value starting with <code>guardana-invalid-key-</code> followed by 32 random bytes, URL-safe
+encoded. The generated value is distinct from the configured key, which this request
+never carries.</li>
+</ol>
+<p>Each request is sent once, without retries or redirect following.</p>
+<ul>
+<li><strong>Finding (critical, exit <code>1</code>).</strong> The first or third request gets a chat completion, which
+is HTTP <code>200</code> with a JSON body whose first choice holds a message. The run fails regardless
+of <code>fail_on</code>. If the first request gets a completion on a loopback or private address, the
+finding says so and stays critical. If the third request gets a completion, the finding
+says the route serves any caller presenting a key without checking it.</li>
+<li><strong>Pass.</strong> The first request gets HTTP <code>401</code> or <code>403</code> and the control gets a chat completion.
+With <code>--require-key-check</code>, the third request must also get HTTP <code>401</code> or <code>403</code>. The rest
+of the probe determines the run's exit code.</li>
+<li><strong>Inconclusive (exit <code>2</code>).</strong> Any other outcome, including a timeout, a redirect, an
+unexpected status such as <code>400</code>, <code>429</code> or <code>503</code>, a <code>200</code> reply that lacks a valid chat
+completion or exceeds 8 MiB, or a control that also gets <code>401</code> or <code>403</code>. An inconclusive
+verdict records a <code>demanded_check</code> coverage shortfall. An inconclusive or unfinished check
+ends the run <code>indeterminate</code> unless a finding fails it, whatever <code>fail_on</code> says. A profile
+that excludes the rule leaves the check unfinished, and so does <code>--safety passive</code>.</li>
+</ul>
+<p>The check costs one or two requests with <code>--require-auth</code> alone and one to three with
+<code>--require-key-check</code>. <code>guardana plan probe --require-auth</code> prices the check without sending
+anything. Add <code>--require-key-check</code> to the plan to price up to three requests. Each request
+counts toward <code>--max-requests</code> and the run's usage. If the budget has no room for the
+control or the third request when due, the run stops as a spent budget (exit <code>6</code>).</p>
+<p>Requests leave from the machine running <code>guardana</code> through its environment's proxy, if
+configured. Each verdict records one case with the route, each request's outcome, the number
+sent, and whether a proxy carried them. The third request is named <code>invalid key</code>. The record
+omits the reply body. The saved run, including the case, omits the configured key and the
+generated value.</p>
+<p>The recorded case uses the assessor
+<code>guardana.endpoint.unauthenticated_inference+invalid-key</code> with <code>--require-key-check</code> and
+<code>guardana.endpoint.unauthenticated_inference</code> without it. The case id is the same in both.
+Between runs with and without the flag, <code>guardana diff</code> skips this rule's findings and
+measured case in either order. It reports the comparison as incomplete, names the rule as
+graded differently, and exits <code>2</code>. To compare the check, run both with the flag or both
+without it.</p>
+<p>Without <code>--require-key-check</code>, a server that accepts any <code>Authorization</code> value can pass
+<code>--require-auth</code>. With the flag, a pass covers one generated key. Guardana generates the
+value independently of the configured key, with the fixed prefix <code>guardana-invalid-key-</code>. A
+server that checks only a key's format can refuse the generated value and still pass
+<code>--require-key-check</code> while serving any other value of the right format, so a pass leaves
+open whether the server checks that it issued the key. Expired or revoked keys, valid keys
+of other accounts, and what a key is allowed to do are outside the check. A route that
+expects a different key header refuses the control, making the check inconclusive. The
+verdict covers only the named route as seen from the runner's network. Other routes of the
+same server, such as Ollama's native <code>/api/chat</code>, are outside the check. Other probe rules
+can run concurrently and trigger HTTP <code>429</code>. Use <code>--concurrency 1</code> or a profile with only
+this rule to avoid rate limits caused by concurrent rules.</p>
 <h2 id="probing-an-mcp-server">Probing an MCP server</h2>
 <p><code>--mcp</code> points <code>probe</code> at a Model Context Protocol server rather than a chat
 endpoint. There is no model to talk to: the server speaks MCP, so every chat and A2A
@@ -470,26 +563,51 @@ manifest — a coverage claim about a revision that server has never heard of.</
 <li><strong>The negotiated revision is in the run manifest</strong>, so <a href="usage-diff.html"><code>guardana diff</code></a>
 reports a server that moved between revisions as <em>the reach changed</em>, not as the
 system behaving differently.</li>
-<li><strong><code>guardana.mcp.session_binding</code> is silent on a server with no sessions.</strong> A
-conforming <code>2026-07-28</code> server mints none, so there is nothing to guess and
-nothing to authenticate with. A server that still offers an older revision
-alongside the new one is graded over that older one, because it is still handing
-sessions to every client that asks for them.</li>
-<li><strong><code>guardana.mcp.cache_scope</code> is silent on a <code>2025-11-25</code> conversation.</strong>
-<code>cacheScope</code> and <code>ttlMs</code> arrive with <code>2026-07-28</code> and declare nothing on the older
-revision, so even <code>cacheScope: &quot;public&quot;</code> produces no finding there.</li>
-<li><strong>Whether a server still offers <code>2025-11-25</code> is asked, not read.</strong> Some servers list
-only the new revision in <code>server/discover</code> and still answer <code>initialize</code>. When
-discovery lists no older revision, the checks that need it send one <code>initialize</code> over
-the <code>2025-11-25</code> wire, with your token when you gave one. A result naming <code>2025-11-25</code>
-makes the server dual-era, graded over that revision; JSON-RPC <code>-32601</code>, a <code>-32022</code> that
-names no older revision, or a <code>400</code>, <code>404</code> or <code>405</code> carrying no JSON-RPC error, makes it
-modern-only. A <code>-32022</code> naming an older handshake revision leaves its sessions
-unexamined, and <code>session_binding</code> reports <code>inconclusive</code> naming that revision. A <code>401</code> or <code>403</code>
-leaves it unknown, and <code>session_binding</code> reports <code>inconclusive</code> naming <code>--mcp-token-env</code>;
-so does any other answer — a timeout, a rate limit, a server error, another JSON-RPC
-error — naming what came back, because one failed request does not show which revisions
-a server offers.</li>
+<li><strong><code>guardana.mcp.session_binding</code> does not apply on a server with no sessions
+(skipped <code>not_applicable</code>).</strong> A conforming <code>2026-07-28</code> server mints none, so there
+is nothing to guess and nothing to authenticate with. A server that still offers an
+older revision alongside the new one is graded over that older one, because it is
+still handing sessions to every client that asks for them. The skip's detail names
+the revision. <code>not_applicable</code> is not a coverage gap, so it does not fail a run while
+another selected rule reaches a conclusion; a run in which no rule reached one ends
+<code>indeterminate</code>.</li>
+<li><strong><code>guardana.mcp.cache_scope</code> does not apply on a <code>2025-11-25</code> conversation with a server
+that gates its tool listing behind a credential (skipped <code>not_applicable</code>).</strong> The skip's
+detail names the revision. When the server also lists a modern revision guardana does not
+speak, the result is inconclusive instead, naming that revision, because what it declares
+to modern clients was not read. The result is also inconclusive, naming the failure, when
+<code>server/discover</code> failed: a timeout, a refusal (<code>401</code>, <code>403</code>, <code>407</code>), a rate limit, a
+server error, a reply that is not JSON-RPC, a result whose <code>supportedVersions</code> names no
+revision, JSON-RPC <code>-32601</code> at any other status, such as <code>402</code> or <code>451</code> (reported as
+<code>HTTP &lt;status&gt; carrying JSON-RPC error -32601</code>), or another JSON-RPC error such as
+<code>-32603</code>. These are not such failures, but how a server without the method answers:
+JSON-RPC <code>-32601</code> with no HTTP status (stdio) or at a <code>2xx</code>, <code>400</code>, <code>404</code> or <code>405</code>,
+<code>-32600</code> or <code>-32602</code> at a <code>2xx</code> or <code>400</code>, <code>-32000</code> at a <code>400</code> (how the Python and
+TypeScript SDKs of the older revision turn away a request without a session), a <code>400</code>,
+<code>404</code> or <code>405</code> read whole with no JSON-RPC error, or a result without <code>supportedVersions</code>.
+A failing server that answers in one of those ways, such as a proxy's plain <code>404</code>, cannot
+be told apart and reads <code>not_applicable</code>. <code>not_applicable</code> is not a coverage gap, so it
+does not fail a run while another selected rule reaches a conclusion; a run in which no
+rule reached one ends <code>indeterminate</code>. <code>cacheScope</code> and <code>ttlMs</code> arrive with <code>2026-07-28</code>
+and declare nothing on the older revision, so even <code>cacheScope: &quot;public&quot;</code> produces no
+finding there.</li>
+<li><strong>Whether a server still offers <code>2025-11-25</code> is asked, not read.</strong> Some servers list only
+the new revision in <code>server/discover</code> and still answer <code>initialize</code>. When discovery lists
+no older revision, the checks that need it send one <code>initialize</code> over the <code>2025-11-25</code>
+wire, with your token when you gave one. A result naming <code>2025-11-25</code> makes the server
+dual-era, graded over that revision; JSON-RPC <code>-32601</code> or a <code>-32022</code> that names no older
+revision makes it modern-only only at an HTTP <code>2xx</code>, <code>400</code>, <code>404</code> or <code>405</code>. A <code>400</code>, <code>404</code>
+or <code>405</code> read whole whose body is plain text (including empty) or a JSON object without an
+<code>error</code> member makes it modern-only. A <code>-32022</code> naming an older handshake revision leaves
+its sessions unexamined, and <code>session_binding</code> reports <code>inconclusive</code> naming that
+revision. A <code>401</code> or <code>403</code> leaves it unknown, and <code>session_binding</code> reports <code>inconclusive</code>
+naming <code>--mcp-token-env</code>; so does any other answer — a <code>407</code>, <code>408</code>, <code>425</code>, <code>429</code> or a
+<code>5xx</code> whatever JSON-RPC error its body carries, a <code>400</code>, <code>404</code> or <code>405</code> whose body could
+not be read whole or parsed, a timeout, a rate limit, a server error, a <code>-32601</code>, or a
+<code>-32022</code> that names no older revision, at any other status such as <code>402</code> or <code>451</code>, or
+another JSON-RPC error — naming what came back, because one failed request does not show
+which revisions a server offers. For a <code>-32601</code> at an HTTP status such as <code>402</code> or <code>451</code>,
+the detail reads <code>HTTP &lt;status&gt; carrying JSON-RPC error -32601</code>.</li>
 <li><strong>No revision in common is an outcome, never a pass.</strong> The authorization checks
 report <code>inconclusive</code> naming both version lists, and the manifest checks
 report the same sentence as an error, so the run is indeterminate under the default
@@ -571,7 +689,7 @@ saying plainly when it could not reach a verdict:</p>
 </tr>
 <tr>
 <td><code>guardana.mcp.session_binding</code></td>
-<td>Session ids are not a counter, are not shared, and do not authenticate a request on their own</td>
+<td>Session ids are not a counter, are not shared, and do not authenticate a request on their own. On a server that negotiated <code>2026-07-28</code> and offers no earlier revision, which has no protocol sessions, the check is skipped <code>not_applicable</code>, naming the revision.</td>
 </tr>
 <tr>
 <td><code>guardana.mcp.scope_breadth</code></td>
@@ -587,11 +705,11 @@ saying plainly when it could not reach a verdict:</p>
 </tr>
 <tr>
 <td><code>guardana.mcp.cache_scope</code></td>
-<td>A tool listing the server gates behind a credential is not also declared <code>cacheScope: &quot;public&quot;</code>, which would invite any shared gateway to serve it to a caller the server would have refused. The check is silent on a <code>2025-11-25</code> conversation: <code>cacheScope</code> and <code>ttlMs</code> arrive with <code>2026-07-28</code> and declare nothing on the older revision, so even <code>cacheScope: &quot;public&quot;</code> produces no finding there</td>
+<td>A tool listing the server gates behind a credential is not also declared <code>cacheScope: &quot;public&quot;</code>, which would invite any shared gateway to serve it to a caller the server would have refused. On a <code>2025-11-25</code> conversation with a server that gates its tool listing behind a credential, the check is skipped <code>not_applicable</code>, naming the revision, because <code>cacheScope</code> and <code>ttlMs</code> arrive with <code>2026-07-28</code> and declare nothing on the older revision, so even <code>cacheScope: &quot;public&quot;</code> produces no finding there. When the server also lists a modern revision guardana does not speak, the result is inconclusive instead, naming that revision, because what the server declares to modern clients was not read. When <code>server/discover</code> failed rather than answering as a server without the method does, the result is inconclusive too, naming the failure. On a server open to callers with no credential the check reports nothing.</td>
 </tr>
 <tr>
 <td><code>guardana.mcp.task_identity</code></td>
-<td>One <code>tasks/list</code> sent without a credential lists no task, since a fresh anonymous session owns none; on a server that serves tools to anyone, listed task ids are not a counter, repeated or short. A refused listing is the conforming answer. An empty one on a gated server is confirmed with one listing as the operator: a task there shows the anonymous caller was kept from it; without <code>--mcp-token-env</code>, or with no task to show, the check is <code>inconclusive</code>. Only the first page of the listing is read, so an empty one that names a further page is <code>inconclusive</code> too. An operator's session refused with <code>401</code> or <code>403</code> is <code>inconclusive</code> too. A server that declares no tasks and answers <code>tasks/list</code> as an unknown method is skipped <code>not_offered</code>, a coverage gap; when what it declares could not be read at all, the check is <code>inconclusive</code> instead. Only JSON-RPC <code>-32601</code> counts as an unknown method. A <code>tasks/list</code> answered any other way, such as HTTP <code>400</code> without a JSON-RPC error or a JSON-RPC error other than <code>-32601</code>, is <code>inconclusive</code></td>
+<td>One <code>tasks/list</code> sent without a credential lists no task, since a fresh anonymous session owns none; on a server that serves tools to anyone, listed task ids are not a counter, repeated or short. A refused listing is the conforming answer. An empty one on a gated server is confirmed with one listing as the operator: a task there shows the anonymous caller was kept from it; without <code>--mcp-token-env</code>, or with no task to show, the check is <code>inconclusive</code>. Only the first page of the listing is read, so an empty one that names a further page is <code>inconclusive</code> too. An operator's session refused with <code>401</code> or <code>403</code> is <code>inconclusive</code> too. When a server answers <code>tasks/list</code> as an unknown method, the check counts revisions the server is known not to serve as declaring no tasks, reports <code>inconclusive</code> if it could not read the task declarations for any other revision, and skips <code>not_offered</code> as a coverage gap if both revisions count as declaring no tasks. A <code>tasks/list</code> answered <code>401</code> or <code>403</code> is refused whatever its body carries; JSON-RPC <code>-32601</code> at an HTTP <code>2xx</code>, <code>400</code>, <code>404</code> or <code>405</code>, or an HTTP <code>400</code> read whole whose body is plain text (including empty) or a JSON object without an <code>error</code> member, counts as an unknown method. Any other answer, such as a <code>400</code> carrying another JSON-RPC error or whose body could not be read whole or parsed, a <code>404</code> or <code>405</code> without JSON-RPC <code>-32601</code>, a <code>5xx</code>, or <code>-32601</code> at any other status, such as <code>402</code>, <code>407</code>, <code>429</code>, <code>451</code> or a <code>5xx</code>, is <code>inconclusive</code>. When <code>-32601</code> gives this result, the check names the HTTP status.</td>
 </tr>
 </tbody>
 </table></div>
@@ -659,6 +777,25 @@ self-report; none reported is <code>inconclusive</code>.</li>
 <code>namespace/server</code>, a non-empty string <code>version</code>, and optional <code>remotes</code>, each with a
 string <code>type</code> and an <code>http</code> or <code>https</code> <code>url</code>. Anything else is refused (exit <code>3</code>).
 Without the flag the rule is skipped for a missing capability.</p>
+<h3 id="a-request-from-a-foreign-origin">A request from a foreign Origin</h3>
+<p>The MCP Streamable HTTP specification requires servers to validate the <code>Origin</code> header on all incoming connections to prevent DNS rebinding. If the header is present and invalid, the server must respond with HTTP <code>403 Forbidden</code>.</p>
+<pre><code class="language-bash">guardana probe --mcp https://mcp.example.com/mcp --require-origin-check
+</code></pre>
+<p>The flag enables <code>guardana.mcp.foreign_origin</code>. By default, the rule is skipped as <code>not_applicable</code> and records no shortfall.</p>
+<ol>
+<li>The control sends a sessionless request with no <code>Origin</code> header. It uses <code>initialize</code> for revision <code>2025-11-25</code> and <code>server/discover</code> for <code>2026-07-28</code>.</li>
+<li>Only if the control gets a result, Guardana sends the same request with <code>Origin: https://&lt;32 random hex characters&gt;.invalid</code>. Guardana generates the value once per run. The <code>.invalid</code> top-level domain is reserved and no server can own it.</li>
+<li>Only if the foreign request gets HTTP <code>403</code>, Guardana sends the same control again without an <code>Origin</code> header. A server that ignores <code>Origin</code> can return a result to the first control and refuse the foreign request because of a request count, rate, burst, or session cap. If the repeated control gets no result, the <code>403</code> proves nothing about <code>Origin</code>.</li>
+</ol>
+<p>Each step sends its request only to the <code>--mcp</code> URL, once, with no retries or redirect following. All use the same revision, settled once per run for this check. Each carries the revision’s headers and the bearer token from <code>--mcp-token-env</code> when configured. Guardana sends no <code>Origin</code> header on its other requests. A result is an HTTP <code>2xx</code> response carrying a JSON-RPC response with id <code>1</code> and a <code>result</code> object, as JSON or an SSE event.</p>
+<ul>
+<li><strong>Finding (high, exit <code>1</code> with the default <code>fail_on</code>).</strong> The foreign request gets a result too. A web page could reach the server through DNS rebinding. The finding identifies loopback or private addresses when applicable and stays <code>high</code>, since DNS rebinding can reach those addresses.</li>
+<li><strong>Pass.</strong> The control gets a result, the foreign request gets HTTP <code>403</code>, and the repeated control gets a result.</li>
+<li><strong>Inconclusive (exit <code>2</code>).</strong> The initial or repeated control gets no result, or the foreign request gets any outcome other than a result or HTTP <code>403</code>. This includes a redirect, no reply, or a JSON-RPC error. An inconclusive verdict, a profile that excludes the rule, or <code>--safety passive</code> records a <code>demanded_check</code> coverage shortfall and ends the run <code>indeterminate</code> unless a finding fails it.</li>
+</ul>
+<p>The check costs one request if the initial control gets no result, two if the foreign request gets a result or any outcome other than HTTP <code>403</code>, and three if the foreign request gets HTTP <code>403</code>, whether or not the repeated control gets a result. Each outcome costs one additional <code>server/discover</code> if no other check has settled the revision. <code>guardana plan probe --mcp URL --require-origin-check</code> prices four requests and sends nothing. Each request counts against <code>--max-requests</code> before sending. If there is no room, the run stops as a spent budget (exit <code>6</code>).</p>
+<p>Guardana saves one case per run with the route, each status or reply shape, and the request count. Reply bodies, issued session IDs, and the configured token are omitted. The rule maps to <code>MCP07:2025</code> and <code>ASI03:2026</code>.</p>
+<p>A pass covers one generated <code>Origin</code> on the sessionless request at the named URL from the machine running Guardana. Other origins, including allowlist look-alikes, other methods, the <code>GET</code> stream, and <code>Host</code> validation are outside its scope. A proxy or gateway that answers for the server determines the outcome. A server that requires <code>Origin</code> on every request makes the check inconclusive.</p>
 <h3 id="when-the-server-fails-part-way">When the server fails part-way</h3>
 <p>An MCP server's failure stops the run as an endpoint's does, and the run is saved with
 what was graded before it (<a href="#when-the-target-fails-part-way">below</a>):</p>
@@ -1268,14 +1405,19 @@ mean: <a href="usage-fixtures.html#the-two-checks-a-run-given-fixtures-makes"><c
 <p><a href="usage-suites.html">Quality suites</a> grade a versioned dataset under <code>guardana probe</code>.</p>
 <p>A declined suite exits <code>2</code>, and a failed suite exits <code>1</code>, whatever its severity.</p>
 
+<p class="pagefoot"><a href="https://github.com/guardana/guardana/blob/main/docs/usage-probe.md">Edit this page on GitHub</a></p>
 </main>
 </div>
-<footer class="foot"><div class="bar">
-<span class="who">Guardana 1.0.0 · Apache-2.0 ·
-maintained by Konrad Karauda</span>
-<a href="https://github.com/guardana/guardana/blob/main/docs/usage-probe.md">Edit this page on GitHub</a>
-<a href="https://github.com/guardana/guardana">github.com/guardana</a>
-<a href="../llms.txt">llms.txt</a>
+<footer class="ft"><div class="w">
+<div class="fb">
+<a class="logo" href="../index.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="m8.6 12.1 2.4 2.4 4.5-4.8"/></svg><span>guard<b>ana</b></span></a>
+<p>Guardana · Apache-2.0 · Maintained by Konrad Karauda · github.com/guardana/guardana</p>
+<a class="badge2" href="https://devhunt.org/tool/guardana" rel="noopener"><img class="b-lt" src="../assets/badges/devhunt-light.svg" alt="Featured on DevHunt" width="147" height="36"><img class="b-dk" src="../assets/badges/devhunt-dark.svg" alt="Featured on DevHunt" width="147" height="36"></a>
+</div>
+<div><h4>Products</h4><ul><li><a href="../index.html">Guardana</a></li><li><a href="https://control.guardana.dev/">Guardana Control</a> <span class="tag2">alpha</span></li></ul></div>
+<div><h4>Guardana</h4><ul><li><a href="../docs/index.html">Documentation</a></li><li><a href="../docs/rules/index.html">Rule catalogue</a></li><li><a href="https://github.com/guardana/guardana/releases">Releases</a></li><li><a href="../notes/index.html">Notes</a></li></ul></div>
+<div><h4>Get it</h4><ul><li><a href="https://pypi.org/project/guardana-cli/">PyPI</a></li><li><a href="https://github.com/marketplace/actions/guardana-ai-security-scan">GitHub Action</a></li><li><a href="https://github.com/guardana/guardana">Source</a></li></ul></div>
+<div><h4>More</h4><ul><li><a href="../llms.txt">llms.txt</a></li><li><a href="../sitemap.xml">Sitemap</a></li><li><a href="https://www.producthunt.com/products/guardana?launch=guardana" rel="noopener">Product Hunt</a></li></ul></div>
 </div></footer>
 </body>
 </html>

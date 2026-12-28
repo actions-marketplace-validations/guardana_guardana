@@ -1,3 +1,4 @@
+from guardana.core.formats.names import file_suffix
 from guardana.core.target._mcp_authorization import (
     Anonymous,
     Discovery,
@@ -17,6 +18,7 @@ from guardana.core.target._mcp_http import (
     DiscoveryScope,
     DiscoverySender,
     Sender,
+    UnredirectedSender,
     same_origin,
     send,
 )
@@ -31,6 +33,7 @@ from guardana.core.target.a2a import (
     A2aSecurity,
     A2aView,
 )
+from guardana.core.target.access import AccessAnswer, AccessCheckingTransport, AccessReply
 from guardana.core.target.adapter import AdapterConfig, HttpAdapterTransport
 from guardana.core.target.artifact import ArtifactTarget
 from guardana.core.target.base import (
@@ -75,13 +78,18 @@ from guardana.core.target.mcp import (
     McpServerTarget,
     McpTool,
     Opening,
+    era_of,
 )
+from guardana.core.target.origin import OriginAnswer, OriginReply
 from guardana.core.target.protocols import (
     A2aInspector,
     AuthorizationInspector,
     ChatEndpoint,
     ChatWithMetadata,
     FileReader,
+    InferenceAccessCheck,
+    InvalidKeyCheck,
+    OriginCheck,
     RegistryEntryInspector,
     SeededData,
     SystemPromptPlanter,
@@ -105,6 +113,9 @@ __all__ = [
     "A2aReply",
     "A2aSecurity",
     "A2aView",
+    "AccessAnswer",
+    "AccessCheckingTransport",
+    "AccessReply",
     "AdapterConfig",
     "Anonymous",
     "ArtifactTarget",
@@ -130,6 +141,8 @@ __all__ = [
     "FileReader",
     "ForeignToken",
     "HttpAdapterTransport",
+    "InferenceAccessCheck",
+    "InvalidKeyCheck",
     "LegacyOffer",
     "LocatorError",
     "McpAuthorizationView",
@@ -139,6 +152,9 @@ __all__ = [
     "McpTool",
     "MetadataReportingTransport",
     "Opening",
+    "OriginAnswer",
+    "OriginCheck",
+    "OriginReply",
     "RecordedTarget",
     "RegistryEntry",
     "RegistryEntryError",
@@ -167,12 +183,15 @@ __all__ = [
     "TraceReader",
     "TraceTarget",
     "UnreadableReply",
+    "UnredirectedSender",
     "WireProtocol",
     "capability_for",
     "challenge_parameters",
     "dimensions_of",
     "display_url",
+    "era_of",
     "examined_by_rules_only",
+    "file_suffix",
     "forged_token",
     "private_url_parts",
     "same_origin",

@@ -23,8 +23,8 @@ guardana probe --url http://localhost:11434 --model llama4 \
 guardana diff monday.json friday.json
 ```
 
-A side that cannot be read — not a regular file, over 256 MiB, or not a Guardana run — makes
-the pair incomparable (exit `2`).
+A side that cannot be read (not a regular file, over 256 MiB, not a Guardana run, or a run
+with a field of the wrong type) makes the pair incomparable (exit `2`).
 
 Use `--output` rather than a shell redirect. A redirect in PowerShell writes
 UTF-16, which the reader on the other end cannot parse, and the corruption
@@ -42,8 +42,8 @@ guardana diff before.json after.json
 
 | Code | Meaning | In CI |
 |---|---|---|
-| `0` | No regression meets both the policy's severity bar and `min_confidence`, and none lacks evidence; regressions below either bar are still printed | pass |
-| `1` | A regression meets both the policy's severity bar and `min_confidence`, or lacks evidence to weigh | **fail** |
+| `0` | No regression has a single finding that meets both the policy's severity bar and `min_confidence`, and none lacks evidence to weigh. Regressions below either bar are still printed. | pass |
+| `1` | A regression has a single finding that meets both the policy's severity bar and `min_confidence`, or a regression lacks evidence to weigh. | **fail** |
 | `2` | The two runs could not be compared | **fail** |
 
 `2` is not a softer `0`. A comparison nobody could make and a comparison that
@@ -57,6 +57,11 @@ verifying nothing.
 You will also see `2` when either run recorded an error — a refused pack, a rule that
 raised, a file nobody could read. Those checks never ran, so a finding missing from that
 run is unknown rather than fixed, and the error's source is named.
+
+You will also see `2` when either run contains a quality suite that declined to
+conclude and no baseline accepted that suite. The suite's decision is unknown, so the
+comparison cannot treat its result as clean. The message names the suite and
+identifies the first or second run.
 
 You will also see `2` when a rule made a different number of attempts per case in the
 two runs — `trials changed 1 → 5` names it. More attempts find more failures, so the
@@ -77,7 +82,7 @@ the rule itself — which is why swapping `llama3` for `llama4` still compares.
 | `proven` | A check that could not grade now proves a problem. Not a new flaw — new evidence for an old one. |
 | `blinded` | A check that used to reach a verdict no longer can. **The finding count falls here**, which is exactly why a comparison that counted would call going blind an improvement. |
 | `escalated` | Same check, higher severity. |
-| `coverage_lost` | A rule that ran before did not run this time. Whatever it would have found is unknown, not absent. |
+| `coverage_lost` | A rule that ran before did not run this time. Whatever it would have found is unknown, not absent. A rule with no finding, unverified result, waived finding, measured case or suite conclusion in the first run that was skipped `not_applicable` in the second is not counted, and the diff names it in a note with the skip's detail. |
 | `left_scan` | The file that held a problem, or a check that could not grade, is not among the files the second run listed. Printed as `LEFT THE SCAN`. |
 
 And the other direction, reported but never failing the build: `resolved`,
@@ -115,7 +120,8 @@ or it does not, and that is far steadier than how many prompts it failed. A
 falling count is reported as `count_changed` and never gates on its own. When both runs record file scope, a rising count with more unwaived static findings at the same rule and file is an `appeared` regression, as is an unwaived finding whose evidence the earlier run does not report there, even if the count stays the same. Findings that differ only in characters their evidence hides cannot be told apart.
 
 The second filter is confidence. Your policy's `min_confidence` applies to
-regressions backed by a graded verdict, so a shaky judge cannot stop a deploy.
+findings backed by a graded verdict, and a regression fails only when one of its
+findings clears both bars, so a shaky judge cannot stop a deploy.
 
 **Neither filter applies to `blinded`, `coverage_lost` or `left_scan`**, and severity is the one
 that mattered. An ungraded result carries confidence 0.0 by definition, and it keeps
@@ -229,7 +235,8 @@ schema 14 was given no fixtures.
 ```
 
 Keep `baseline.json` wherever your CI keeps artifacts, and refresh it when you
-accept a change. A `2` means the pair could not be compared — treat it exactly
+accept a change. The [evidence checklist](adopt-guardana.md#evidence-checklist) lists what to
+keep beside it. A `2` means the pair could not be compared — treat it exactly
 like a `1` until you have read why.
 
 ## What it does not do

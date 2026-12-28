@@ -13,12 +13,14 @@ import shlex
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Annotated
 from urllib.error import HTTPError
 
 import typer
 from guardana.cli._atomic import write_whole
 from guardana.cli._errors import EndpointFlag, remedies_for
 from guardana.cli._evaluators import judge_endpoint
+from guardana.cli._stderr import one_line, say
 from guardana.cli.exit_codes import ExitCode
 from guardana.core.budget import BudgetExhausted, Budgets
 from guardana.core.calibration.store import RecordedCalibration
@@ -46,6 +48,17 @@ _PIN_RULE_ID = "guardana.agent.mcp_server_manifest"
 _HTTP_PREFIXES = ("http://", "https://")
 _REMEDIES = remedies_for((EndpointFlag.MCP_TOKEN_ENV, EndpointFlag.CONCURRENCY))
 """What a failure message advises: the token variable, and fewer requests at once."""
+_ORIGIN_FLAG = "--require-origin-check"
+
+RequireOriginCheckOption = Annotated[
+    bool,
+    typer.Option(
+        _ORIGIN_FLAG,
+        help="Check if the HTTP MCP server --mcp names refuses a request from a foreign Origin. "
+        "Up to three requests, plus the discovery probe when no other check sent it. "
+        "An inconclusive or unfinished check makes the run indeterminate.",
+    ),
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +77,8 @@ class McpConnection:
     """
     registry_entry: RegistryEntry | None = None
     """The registry `server.json` the operator says this server is, read before anything is sent."""
+    origin_check: bool = False
+    """Whether the operator asked for the check that the server refuses a foreign Origin."""
 
 
 def require_chat_endpoint(url: str | None, model: str | None) -> tuple[str, str]:
@@ -120,7 +135,7 @@ def registry_entry_from(path: Path | None) -> RegistryEntry | None:
     try:
         return RegistryEntry.load(path)
     except RegistryEntryError as exc:
-        raise typer.BadParameter(str(exc), param_hint="'--mcp-registry-entry'") from exc
+        raise typer.BadParameter(one_line(str(exc)), param_hint="'--mcp-registry-entry'") from exc
 
 
 def refuse_userinfo(address: str) -> None:
@@ -148,14 +163,41 @@ def refuse_an_unsplittable_command(address: str | None) -> None:
     try:
         shlex.split(address)
     except ValueError as exc:
-        typer.echo(
-            f"error: the --mcp command cannot be split into a program and its arguments: {exc}",
-            err=True,
-        )
+        say(f"error: the --mcp command cannot be split into a program and its arguments: {exc}")
         raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
 
 
-def plan_target(address: str, registry_entry: RegistryEntry | None = None) -> McpServerTarget:
+def refuse_an_origin_check_without_an_http_server(
+    address: str | None, *, asked: bool, pin_written: bool = False
+) -> None:
+    """Refuse `--require-origin-check` unless `--mcp` names an HTTP server a run will check.
+
+    The check sends an HTTP request carrying an `Origin`, so an stdio server, a chat
+    endpoint, an A2A agent or an installed target has nothing it could be sent to, and
+    writing a pin runs no check at all.
+    """
+    if not asked:
+        return
+    if address is None:
+        raise typer.BadParameter(
+            f"{_ORIGIN_FLAG} needs the http(s) MCP server URL --mcp names; the check sends an "
+            f"MCP request with a foreign Origin to it"
+        )
+    if not address.startswith(_HTTP_PREFIXES):
+        raise typer.BadParameter(
+            f"{_ORIGIN_FLAG} needs an http(s) --mcp URL; an stdio server is reached over no "
+            f"HTTP connection, so it has no Origin to check",
+            param_hint="'--mcp'",
+        )
+    if pin_written:
+        raise typer.BadParameter(
+            f"{_ORIGIN_FLAG} cannot be combined with --write-mcp-pin; writing a pin runs no check"
+        )
+
+
+def plan_target(
+    address: str, registry_entry: RegistryEntry | None = None, *, origin_check: bool = False
+) -> McpServerTarget:
     """Build a target for *pricing* an MCP server, which must not start one.
 
     An stdio server is priced by refusing: working out what it would cost means
@@ -170,7 +212,7 @@ def plan_target(address: str, registry_entry: RegistryEntry | None = None) -> Mc
             "`guardana probe --mcp … --allow-exec` when you mean to execute it."
         )
     refuse_userinfo(address)
-    return McpServerTarget(address, registry_entry=registry_entry)
+    return McpServerTarget(address, registry_entry=registry_entry, origin_check=origin_check)
 
 
 def files_named_by(address: str | None) -> tuple[Path, ...]:
@@ -200,6 +242,7 @@ def build_mcp_target(connection: McpConnection) -> McpServerTarget:
             connection.address,
             credential=connection.credential,
             registry_entry=connection.registry_entry,
+            origin_check=connection.origin_check,
         )
     return McpServerTarget(
         command=shlex.split(connection.address),
@@ -218,10 +261,10 @@ def started(connection: McpConnection) -> McpServerTarget:
     try:
         return build_mcp_target(connection)
     except EndpointError as exc:
-        typer.echo(f"error: {exc}", err=True)
+        say(f"error: {exc}")
         raise typer.Exit(code=ExitCode.TARGET_UNAVAILABLE) from exc
     except McpError as exc:
-        raise typer.BadParameter(str(exc), param_hint="'--mcp'") from exc
+        raise typer.BadParameter(one_line(str(exc)), param_hint="'--mcp'") from exc
 
 
 def write_pin(connection: McpConnection, path: Path, budgets: Budgets | None = None) -> int:
@@ -240,7 +283,7 @@ def write_pin(connection: McpConnection, path: Path, budgets: Budgets | None = N
         try:
             tools = target.list_tools()
         except BudgetExhausted as exc:
-            typer.echo(f"error: {exc}; no pin was written", err=True)
+            say(f"error: {exc}; no pin was written")
             raise typer.Exit(code=ExitCode.BUDGET_EXHAUSTED) from exc
         except (McpError, EndpointError, HTTPError) as exc:
             quoting = MessageQuoting.of(RedactionPolicy(), target.sent_secrets())
@@ -248,13 +291,13 @@ def write_pin(connection: McpConnection, path: Path, budgets: Budgets | None = N
                 said = f"could not read the manifest of {target.ref}: {quoting.spans(str(exc))}"
             else:
                 said = describe_failure(exc, target.ref, quoting, _REMEDIES)
-            typer.echo(f"error: {said}", err=True)
+            say(f"error: {said}")
             raise typer.Exit(code=ExitCode.TARGET_UNAVAILABLE) from exc
         try:
             document = json.dumps(pin_document(target.ref, tools), indent=2) + "\n"
             write_whole(path, document.encode("utf-8"))
         except OSError as exc:
-            typer.echo(f"error: could not write the pin to {path}: {exc}", err=True)
+            say(f"error: could not write the pin to {path}: {exc}")
             raise typer.Exit(code=ExitCode.INVALID_USAGE) from exc
     finally:
         target.close()
@@ -325,10 +368,9 @@ def _say_an_unchecked_pin(pin: Path, verification: Verification) -> None:
     for gap in verification.result.coverage_shortfall:
         if gap.kind is ShortfallKind.DEMANDED_CHECK and gap.name == _PIN_RULE_ID:
             if _PIN_RULE_ID not in verification.result.rules_run:
-                typer.echo(
+                say(
                     f"warning: --mcp-pin {pin} was given and the pinned manifest was not "
-                    f"checked: {gap.detail}",
-                    err=True,
+                    f"checked: {gap.detail}"
                 )
             return
 
@@ -348,10 +390,12 @@ def with_pin(profile: Profile, pin: Path | None) -> Profile:
 __all__ = [
     "McpConnection",
     "McpError",
+    "RequireOriginCheckOption",
     "build_mcp_target",
     "credential_from",
     "files_named_by",
     "plan_target",
+    "refuse_an_origin_check_without_an_http_server",
     "refuse_an_unsplittable_command",
     "refuse_userinfo",
     "registry_entry_from",

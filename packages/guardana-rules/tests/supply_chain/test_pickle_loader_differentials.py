@@ -12,6 +12,7 @@ import io
 import lzma
 import pickle
 import struct
+import sys
 import tarfile
 import zipfile
 import zlib
@@ -19,6 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from _zip_entries import write_entry
 from guardana.core import inventory
 from guardana.core.report import Finding
 from guardana.core.rule import RuleContext
@@ -33,6 +35,7 @@ _CALL = b"cbuiltins\nlen\n(S'x'\ntR."
 _IMPORT = "builtins.len"
 _PLAIN = b"\x80\x02}q\x00."
 _UNSCANNED = "Unscanned model file"
+_PROBE = pickle_opcode._BIN_PROBE_BYTES
 
 
 class _Reached(Exception):  # noqa: N818 - a recorded import, not an error
@@ -81,7 +84,7 @@ def _zip(*members: tuple[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for name, data in members:
-            archive.writestr(name, data)
+            write_entry(archive, name, data)
     return buffer.getvalue()
 
 
@@ -99,25 +102,32 @@ def _tar(*members: tuple[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-# INT, LONG, FLOAT and GET arguments CPython reads and `pickletools.genops` refuses.
+# CPython reads a hex INT or LONG argument before 3.14 and refuses it from 3.14 on; such a
+# stream still has to be reported, since an older loader reaches its import.
+_HEX_LOADS = sys.version_info < (3, 14)
+
+# INT, LONG, FLOAT and GET arguments CPython reads and `pickletools.genops` refuses, each with
+# whether this interpreter reads past it to the import.
 _DIFFERENTIAL_PREFIXES = {
-    "int-hex": b"I0x10\n0",
-    "long-hex": b"L0x10L\n0",
-    "int-nul": b"I16\x00zz\n0",
-    "long-nul": b"L16\x00zzL\n0",
-    "float-nul": b"F1.0\x00zz\n0",
-    "get-nul": b"Np1\n0g1\x00zz\n0",
-    "string-utf8": b"S'\xc3\xa9'\n0",
+    "int-hex": (b"I0x10\n0", _HEX_LOADS),
+    "long-hex": (b"L0x10L\n0", _HEX_LOADS),
+    "int-nul": (b"I16\x00zz\n0", True),
+    "long-nul": (b"L16\x00zzL\n0", True),
+    "float-nul": (b"F1.0\x00zz\n0", True),
+    "get-nul": (b"Np1\n0g1\x00zz\n0", True),
+    "string-utf8": (b"S'\xc3\xa9'\n0", True),
 }
 _CONTROL_PREFIX = b"I16\n0"
 
 
-@pytest.mark.parametrize("prefix", _DIFFERENTIAL_PREFIXES.values(), ids=_DIFFERENTIAL_PREFIXES)
+@pytest.mark.parametrize(
+    ("prefix", "loads"), _DIFFERENTIAL_PREFIXES.values(), ids=_DIFFERENTIAL_PREFIXES
+)
 def test_a_stream_cpython_reads_past_an_argument_reports_the_import_after_it(
-    tmp_path: Path, prefix: bytes
+    tmp_path: Path, prefix: bytes, loads: bool
 ) -> None:
     stream = _HEADER + prefix + _CALL
-    assert _reaches_find_class(stream)
+    assert _reaches_find_class(stream) is loads
 
     findings, _ctx = _run(tmp_path, "model.pkl", stream)
 
@@ -131,21 +141,26 @@ def test_the_decimal_control_is_flagged(tmp_path: Path) -> None:
 
 
 _DIFFERENTIAL_STREAMS = {
-    **{label: _HEADER + prefix + _CALL for label, prefix in _DIFFERENTIAL_PREFIXES.items()},
-    "headerless-int-hex": b"I0x10\n0" + _CALL,
-    "global-bad-escape": _HEADER + b"cbuilt\\x\nlen\n0" + _CALL,
-    "int-octal": _HEADER + b"I010\n0" + _CALL,
-    "int-underscore": _HEADER + b"I1_0\n0" + _CALL,
-    "put-get-whitespace": _HEADER + b"Np 1 \n0g1 \n0" + _CALL,
-    "control": _HEADER + _CONTROL_PREFIX + _CALL,
+    **{
+        label: (_HEADER + prefix + _CALL, loads)
+        for label, (prefix, loads) in _DIFFERENTIAL_PREFIXES.items()
+    },
+    "headerless-int-hex": (b"I0x10\n0" + _CALL, _HEX_LOADS),
+    "global-bad-escape": (_HEADER + b"cbuilt\\x\nlen\n0" + _CALL, True),
+    "int-octal": (_HEADER + b"I010\n0" + _CALL, True),
+    "int-underscore": (_HEADER + b"I1_0\n0" + _CALL, True),
+    "put-get-whitespace": (_HEADER + b"Np 1 \n0g1 \n0" + _CALL, True),
+    "control": (_HEADER + _CONTROL_PREFIX + _CALL, True),
 }
 
 
-@pytest.mark.parametrize("stream", _DIFFERENTIAL_STREAMS.values(), ids=_DIFFERENTIAL_STREAMS)
+@pytest.mark.parametrize(
+    ("stream", "loads"), _DIFFERENTIAL_STREAMS.values(), ids=_DIFFERENTIAL_STREAMS
+)
 def test_no_stream_that_reaches_an_import_in_cpython_is_reported_clean(
-    tmp_path: Path, stream: bytes
+    tmp_path: Path, stream: bytes, loads: bool
 ) -> None:
-    assert _reaches_find_class(stream)
+    assert _reaches_find_class(stream) is loads
 
     findings, ctx = _run(tmp_path, "model.pt", _torch_zip(stream))
 
@@ -304,9 +319,9 @@ def test_a_zip64_behind_a_prefix_is_unscanned(tmp_path: Path) -> None:
 def test_members_sharing_a_name_are_each_read(tmp_path: Path) -> None:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("archive/data.pkl", _HEADER + _CALL)
+        write_entry(archive, "archive/data.pkl", _HEADER + _CALL)
         with pytest.warns(UserWarning, match="Duplicate name"):
-            archive.writestr("archive/data.pkl", _PLAIN)
+            write_entry(archive, "archive/data.pkl", _PLAIN)
 
     findings, _ctx = _run(tmp_path, "model.pt", buffer.getvalue())
 
@@ -548,12 +563,106 @@ def test_members_decompressing_past_the_archive_bound_are_unscanned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(pickle_opcode, "_MAX_PICKLE_BYTES", 1024)
+    monkeypatch.setattr(pickle_opcode, "_COMPRESSED_TAR_MAX_RATIO", 1)
     filler = gzip.compress(_HEADER + b"N0" * 1024 + b".")
     content = _zip(("a.joblib", filler), ("b.joblib", gzip.compress(_PAYLOAD)))
 
     findings, ctx = _run(tmp_path, "bundle.zip", content)
 
     assert any("b.joblib" in summary for summary in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+def _protocol_0_pickle(size: int, *, beneath: bool) -> bytes:
+    """A pickle of exactly `size` bytes with no import, optionally leaving an object below STOP."""
+    tail = b"I1\n." if beneath else b"."
+    return b"S'" + b"a" * (size - len(b"S''\n") - len(tail)) + b"'\n" + tail
+
+
+@pytest.mark.parametrize("beneath", [False, True], ids=["clean-stop", "object-beneath"])
+@pytest.mark.parametrize("name", ["model.bin", "model.dat", "model", "model.dat.gz"])
+def test_a_pickle_ending_where_the_first_read_ends_is_read_on(
+    tmp_path: Path, name: str, *, beneath: bool
+) -> None:
+    content = _protocol_0_pickle(pickle_opcode._BIN_PROBE_BYTES, beneath=beneath) + _CALL
+    assert _second_load_reaches_find_class(content)
+    if name.endswith(".gz"):
+        content = gzip.compress(content)
+
+    findings, _ctx = _run(tmp_path, name, content)
+
+    _assert_flagged(findings)
+
+
+def test_a_file_that_is_one_read_long_holds_nothing_past_it(tmp_path: Path) -> None:
+    content = _protocol_0_pickle(pickle_opcode._BIN_PROBE_BYTES, beneath=False)
+
+    findings, ctx = _run(tmp_path, "model.bin", content)
+
+    assert findings == []
+    assert list(ctx.shortfalls()) == []
+
+
+@pytest.mark.parametrize("beneath", [False, True], ids=["clean-stop", "object-beneath"])
+def test_a_member_pickle_ending_at_the_member_bound_is_unscanned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, beneath: bool
+) -> None:
+    monkeypatch.setattr(pickle_opcode, "_MEMBER_MAX_BYTES", 64 * 1024)
+    member = _protocol_0_pickle(64 * 1024, beneath=beneath) + _CALL
+    content = _zip(("model.pkl", member))
+
+    findings, ctx = _run(tmp_path, "bundle.zip", content)
+
+    assert any("model.pkl" in summary for summary in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("compress", [False, True], ids=["raw", "gzip"])
+def test_a_file_pickle_ending_at_the_file_bound_is_unscanned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, compress: bool
+) -> None:
+    bound = 128 * 1024
+    monkeypatch.setattr(pickle_opcode, "_MAX_PICKLE_BYTES", bound)
+    monkeypatch.setattr(pickle_opcode, "_MEMBER_MAX_BYTES", bound)
+    content = _protocol_0_pickle(bound, beneath=False) + _CALL
+
+    findings, ctx = _run(tmp_path, "model.bin", gzip.compress(content) if compress else content)
+
+    assert _unscanned(findings), findings
+    assert list(ctx.shortfalls())
+
+
+def _padded_count(size: int) -> bytes:
+    """A pickle of exactly `size` bytes returning the count 1, padded with a string it drops."""
+    tail = b"0K\x01."
+    padding = size - len(_HEADER) - len(b"X") - 4 - len(tail)
+    return _HEADER + b"X" + struct.pack("<I", padding) + b"a" * padding + tail
+
+
+def _bytes_storage(size: int) -> bytes:
+    """A storages member of exactly `size` bytes: a count of one, then one byte storage."""
+    head = _count(1) + _STORAGE_ARGS.replace(b"FloatStorage", b"ByteStorage")
+    elements = size - len(head) - pickle_opcode._STORAGE_LENGTH_BYTES
+    return head + struct.pack("<q", elements) + bytes(elements)
+
+
+@pytest.mark.parametrize("cut_at", ["storages-count", "tensors-count", "storage-views"])
+def test_a_legacy_member_cut_where_torch_reads_on_is_unscanned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cut_at: str
+) -> None:
+    bound = 64 * 1024
+    monkeypatch.setattr(pickle_opcode, "_MEMBER_MAX_BYTES", bound)
+    after = _HEADER + _CALL
+    if cut_at == "tensors-count":
+        member, content = "tensors", _legacy(_HONEST_STORAGES, _padded_count(bound) + after)
+    elif cut_at == "storages-count":
+        member, content = "storages", _legacy(_padded_count(bound) + after, _HONEST_TENSORS)
+    else:
+        member, content = "storages", _legacy(_bytes_storage(bound) + after, _HONEST_TENSORS)
+
+    findings, ctx = _run(tmp_path, "model.pt", content)
+
+    assert any(f"({member})" in summary for summary in _unscanned(findings)), findings
     assert list(ctx.shortfalls())
 
 
@@ -655,10 +764,14 @@ def test_keras_files_in_a_model_archive_are_named_and_in_a_plain_one_are_not(
     assert list(plain_ctx.shortfalls()) == []
 
 
+def _frame(size: int) -> bytes:
+    return b"\x95" + struct.pack("<Q", size)
+
+
 def _framed(first: bytes, frame_bytes: int) -> bytes:
     """A protocol 4 pickle whose frame runs `frame_bytes` past the start of `first`."""
     body = first.ljust(frame_bytes, b"\x00")
-    return b"\x80\x04\x95" + struct.pack("<Q", len(body)) + body
+    return b"\x80\x04" + _frame(len(body)) + body
 
 
 def _second_load_reaches_find_class(data: bytes) -> bool:
@@ -679,6 +792,24 @@ def _second_load_reaches_find_class(data: bytes) -> bool:
     return False
 
 
+def _next_load_reaches_find_class(data: bytes) -> bool:
+    """Whether one C unpickler asked for a second pickle reaches an import."""
+
+    class Recording(pickle.Unpickler):
+        def find_class(self, module: str, name: str) -> object:
+            raise _Reached(f"{module}.{name}")
+
+    unpickler = Recording(io.BytesIO(data))
+    try:
+        unpickler.load()
+        unpickler.load()
+    except _Reached:
+        return True
+    except Exception:
+        return False
+    return False
+
+
 def test_a_pickle_read_from_where_a_frame_ends_past_its_stop_is_flagged(tmp_path: Path) -> None:
     content = _framed(b"K\x01. ", 64) + _HEADER + _CALL
     assert _second_load_reaches_find_class(content)
@@ -686,6 +817,84 @@ def test_a_pickle_read_from_where_a_frame_ends_past_its_stop_is_flagged(tmp_path
     findings, _ctx = _run(tmp_path, "model.pt", content)
 
     _assert_flagged(findings)
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+def test_the_reads_from_where_a_frame_ends_past_a_stop_are_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Past the bound the import goes unnamed, but no file with such a frame is clean."""
+    monkeypatch.setattr(pickle_opcode, "_MAX_FRAME_STARTS", 2)
+    named, unread = [], []
+    for frames in (2, 3):
+        content = b"N0" + (_frame(12) + b"K\x01.".ljust(12, b"\x00")) * frames + _HEADER + _CALL
+        findings, ctx = _run(tmp_path / str(frames), name, content)
+        named.append(bool(_critical(findings)))
+        unread.append(bool(list(ctx.shortfalls())))
+
+    assert (named, unread) == ([True, False], [True, True])
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+def test_a_stop_before_the_end_of_its_frame_is_unscanned(tmp_path: Path, name: str) -> None:
+    """One unpickler asked for the next pickle goes on in the frame it holds."""
+    frame = _frame(5) + b"K\x01.X\x01"
+    behind = b"\x01\x00\x00\x00a0" + _CALL
+    crossed = frame + behind + b"z" * (260 - len(behind)) + b"0N."
+    if sys.version_info < (3, 13):
+        assert _next_load_reaches_find_class(crossed)
+
+    for place, content in (("more behind it", crossed), ("the frame ends the file", frame)):
+        findings, ctx = _run(tmp_path / place, name, content)
+
+        assert _unscanned(findings) == [pickle_opcode._CROSSED_FRAME_SUMMARY], place
+        assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+@pytest.mark.parametrize("before", [b"", _frame(4) + b"K\x01.N"], ids=["alone", "past a frame"])
+def test_pickles_inside_others_past_the_opcode_bound_are_unscanned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, before: bytes
+) -> None:
+    monkeypatch.setattr(pickle_opcode, "_ARCHIVE_OPCODE_FLOOR", 0)
+
+    findings, ctx = _run(tmp_path, name, before + b"NK\x01." * 20)
+
+    assert _unscanned(findings) == [
+        "pickles started by frames exceed this file's opcode limit; not scanned in full"
+    ]
+    assert list(ctx.shortfalls())
+
+
+def test_data_that_spells_a_stop_in_a_frame_no_file_holds_is_clean(tmp_path: Path) -> None:
+    content = _frame(2**40) + b"K\x01." + bytes(range(255, 0, -1))
+
+    findings, ctx = _run(tmp_path, "weights.bin", content)
+
+    assert (findings, list(ctx.shortfalls())) == ([], [])
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+def test_a_name_stored_before_a_pickle_inside_another_is_not_read_from_the_inner_memo(
+    tmp_path: Path, name: str
+) -> None:
+    """Each pickle has a memo of its own, so the slot still holds what the outer one stored."""
+    outer = b"\x80\x04\x8c\x02osq\x00\x8c\x06getcwdq\x01"
+    inner = b"\x80\x04\x8c\x0bcollectionsq\x00\x8c\x0bOrderedDictq\x01\x93."
+
+    findings, _ctx = _run(tmp_path, name, outer + inner + b"h\x00h\x01\x93)R.")
+
+    assert _critical(findings) or _unscanned(findings)
+
+
+def test_any_number_of_framed_pickles_back_to_back_is_clean(tmp_path: Path) -> None:
+    many = 2 * pickle_opcode._MAX_FRAME_STARTS
+    content = b"".join(pickle.dumps({"step": index}, protocol=4) for index in range(many))
+    assert content.count(_frame(0)[:1]) == many
+
+    findings, ctx = _run(tmp_path, "model.pkl", content)
+
+    assert (findings, list(ctx.shortfalls())) == ([], [])
 
 
 def test_a_legacy_storages_count_framed_over_its_storage_is_not_clean(tmp_path: Path) -> None:
@@ -842,6 +1051,21 @@ def test_a_member_named_as_a_model_by_any_zip_reader_is_read(
     _assert_flagged(findings)
 
 
+_NUL = chr(0)
+
+
+def test_a_unicode_path_is_read_up_to_its_first_nul_on_every_python(tmp_path: Path) -> None:
+    """`unzip` reads the path as a C string and `zipfile` from 3.12 on cuts it there."""
+    content = _unicode_path_zip("notes.txt", f"model.pkl{_NUL}x")
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        (info,) = archive.infolist()
+
+    assert list(pickle_opcode._unicode_paths(info)) == ["model.pkl"]
+    assert not [name for name in pickle_opcode._zip_names(info) if _NUL in name]
+    findings, _ctx = _run(tmp_path, "bundle.zip", content)
+    _assert_flagged(findings)
+
+
 # A header-less pickle whose import sits past the end of a one-byte frame.
 _FRAMED_IMPORT = (
     b"\x95" + (1).to_bytes(8, "little") + b"\x8c\x08builtins\x8c\x03len\x93\x8c\x01x\x85R."
@@ -858,12 +1082,32 @@ def test_a_data_pkl_any_zip_reader_shows_is_never_taken_for_a_tensor_storage(
 ) -> None:
     findings, _ctx = _run(tmp_path, "model.pt", _unicode_path_zip(stored, shown, _FRAMED_IMPORT))
 
-    assert any("crosses the end of a frame" in line for line in _unscanned(findings)), findings
+    assert any("an opcode crossing a frame boundary" in line for line in _unscanned(findings)), (
+        findings
+    )
 
 
 def _text(value: str) -> bytes:
     encoded = value.encode()
     return b"X" + struct.pack("<I", len(encoded)) + encoded
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\x80\x02K\x01K\x02.",
+        b"I1\nI2\n.",
+        b"\x80\x02(K\x01.",
+        b"\x80\x02K\x02.",  # control: a clean STOP with one object
+    ],
+)
+def test_a_standalone_pickle_ending_with_objects_beneath_stop_is_read_to_its_end(
+    tmp_path: Path, content: bytes
+) -> None:
+    findings, _ctx = _run(tmp_path, "model.pkl", content)
+
+    # Recorded decision: no import and no unscanned message, so the verdict is clean (exit 0).
+    assert findings == [], [f.evidence.summary for f in findings]
 
 
 def test_an_import_after_an_embedded_pickle_is_reported(tmp_path: Path) -> None:
@@ -878,6 +1122,39 @@ def test_an_import_after_an_embedded_pickle_is_reported(tmp_path: Path) -> None:
 
     assert not any(_IMPORT in summary for summary in _critical(benign_findings))
     _assert_flagged(findings)
+
+
+def test_an_object_stored_after_an_embedded_pickle_takes_the_next_memo_slot(
+    tmp_path: Path,
+) -> None:
+    """Every slot filled before the embedded pickle counts, one filled again after it once."""
+    name = b"\x8c\x08builtins\x94" + b"\x8c\x03len\x94" + b"00"
+    content = b"\x80\x04N\x94\x94" + b"K\x01." + b"]q\x000" + name + b"h\x02h\x03\x93."
+
+    findings, _ctx = _run(tmp_path, "model.pkl", content)
+
+    _assert_flagged(findings)
+
+
+def test_a_memo_slot_is_forgotten_once_however_many_pickles_are_embedded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forgotten: list[int] = []
+    lose_memo = pickle_opcode._PickleMachine.lose_memo
+
+    def counting(machine: pickle_opcode._PickleMachine) -> None:
+        forgotten.append(len(machine.memo))
+        lose_memo(machine)
+
+    monkeypatch.setattr(pickle_opcode._PickleMachine, "lose_memo", counting)
+    slots, embedded = 300, 100
+    content = b"\x80\x04N" + b"\x94" * slots + b"K\x01." * embedded + b"0N."
+
+    findings, ctx = _run(tmp_path, "model.pkl", content)
+
+    assert (findings, list(ctx.shortfalls())) == ([], [])
+    assert len(forgotten) >= embedded
+    assert sum(forgotten) == slots
 
 
 def test_a_unicode_path_newer_zip_readers_refuse_is_unscanned_on_every_python(
@@ -908,15 +1185,198 @@ def _straddling(padding: int) -> bytes:
 def test_a_read_that_crosses_a_frame_end_is_unscanned(tmp_path: Path, padding: int) -> None:
     findings, ctx = _run(tmp_path, "model.pkl", _straddling(padding))
 
-    assert any("crosses the end of a frame" in s for s in _unscanned(findings)), findings
+    assert any("an opcode crossing a frame boundary" in s for s in _unscanned(findings)), findings
     assert list(ctx.shortfalls())
 
 
 def test_a_torch_member_that_crosses_a_frame_end_is_unscanned(tmp_path: Path) -> None:
     findings, ctx = _run(tmp_path, "model.pt", _torch_zip(_straddling(1)))
 
-    assert any("crosses the end of a frame" in s for s in _unscanned(findings)), findings
+    assert any("an opcode crossing a frame boundary" in s for s in _unscanned(findings)), findings
     assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+def test_a_read_that_crosses_a_frame_end_and_runs_out_is_unscanned(
+    tmp_path: Path, name: str
+) -> None:
+    """C on 3.11 and 3.12 takes the length `01 00 00 00`; read as they lie, the bytes say 257."""
+    content = _frame(2) + b"X\x01" + b"\x01\x00\x00\x00a0" + _CALL
+    if sys.version_info < (3, 13):
+        assert _reaches_find_class(content)
+
+    findings, ctx = _run(tmp_path, name, content)
+
+    assert any("an opcode crossing a frame boundary" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("name", ["weights.bin", "model.pkl"])
+def test_a_pickle_past_a_frame_whose_stop_leaves_objects_is_flagged(
+    tmp_path: Path, name: str
+) -> None:
+    content = b"\x80\x04(" + _frame(5) + b"K\x01.00" + _CALL
+    assert _second_load_reaches_find_class(content)
+
+    findings, _ctx = _run(tmp_path, name, content)
+
+    _assert_flagged(findings)
+
+
+def _nested(inner: bytes, padding: int = 0) -> bytes:
+    """A frame that holds `inner` and ends inside a string's length, before an import.
+
+    C on 3.11 and 3.12 drops the rest of that frame there and reads on behind it, as far as the
+    import, which lies inside the string for a reader that lost sight of the outer frame.
+    """
+    outer = inner + b"0" + b"\x8c\x01a0" * padding + b"X\x01"
+    behind = b"\x01\x00\x00\x00a0" + _CALL
+    return b"\x80\x04" + _frame(len(outer)) + outer + behind + b"z" * (260 - len(behind)) + b"0N."
+
+
+_INNER = [
+    pytest.param(_frame(1) + b"N", id="closed"),
+    pytest.param(b"N" + _frame(0), id="empty"),
+    pytest.param(_frame(12) + _frame(1) + b"N0N", id="twice"),
+]
+
+
+@pytest.mark.parametrize("padding", [0, 40_000], ids=["small", "big"])
+@pytest.mark.parametrize("inner", _INNER)
+def test_a_frame_inside_another_is_unscanned(tmp_path: Path, inner: bytes, padding: int) -> None:
+    content = _nested(inner, padding)
+    if sys.version_info < (3, 13):
+        assert _reaches_find_class(content)
+
+    findings, ctx = _run(tmp_path, "model.pkl", content)
+
+    assert any("pickle with nested frames" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+def test_a_torch_member_with_a_frame_inside_another_is_unscanned(tmp_path: Path) -> None:
+    findings, ctx = _run(tmp_path, "model.pt", _torch_zip(_nested(_frame(1) + b"N")))
+
+    assert any("pickle with nested frames" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+def _outgrown(rest: bytes) -> bytes:
+    """A count whose frame holds one that is longer, and `rest`, bytes that end a plain read.
+
+    C on 3.11 and 3.12 drops `rest` to read the longer frame from behind the first one.
+    """
+    inner = _CALL[:-1] + b"0K\x01."
+    return b"\x80\x04" + _frame(9 + len(rest)) + _frame(len(inner)) + rest + inner
+
+
+_LEGACY_COUNTS = {
+    "a frame that ends with it": b"\x80\x04" + _frame(12) + _frame(2) + b"K\x01.",
+    "bytes no unpickler reads": _outgrown(b"\xff\xff\xff"),
+    "a read past the file": _outgrown(b"X\xff\xff\xff\x7f"),
+    "too few operands": _outgrown(b"\x93\x93\x93"),
+}
+
+
+@pytest.mark.parametrize("member", ["storages", "tensors"])
+@pytest.mark.parametrize("count", _LEGACY_COUNTS.values(), ids=_LEGACY_COUNTS)
+def test_a_legacy_member_with_a_frame_inside_another_is_unscanned(
+    tmp_path: Path, count: bytes, member: str
+) -> None:
+    if sys.version_info < (3, 13):
+        assert _reaches_find_class(count) == (_CALL[:-1] in count)
+    storages = (count if member == "storages" else _count(1)) + _STORAGE_ARGS + _FLOATS
+    tensors = (count if member == "tensors" else _count(1)) + _TENSOR_ARGS + _TENSOR_LAYOUT
+
+    findings, ctx = _run(
+        tmp_path, "model.pt", _legacy(storages + pickle.dumps([], protocol=2), tensors)
+    )
+
+    assert _unscanned(findings) == [
+        f"tar member holds a {pickle_opcode._CROSSED_FRAME_SUMMARY} ({member})"
+    ]
+    assert list(ctx.shortfalls())
+
+
+def test_a_legacy_member_that_ends_at_an_extension_code_past_a_nested_frame_says_so(
+    tmp_path: Path,
+) -> None:
+    storages = _LEGACY_COUNTS["a frame that ends with it"] + _HEADER + b"\x82\x01."
+
+    findings, ctx = _run(tmp_path, "model.pt", _legacy(storages, _HONEST_TENSORS))
+
+    assert _unscanned(findings) == [
+        "tar member is a pickle that names a callable by an extension-registry code "
+        "this scanner cannot resolve (storages)"
+    ]
+    assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("behind", [0, 5], ids=["the frame ends the file", "it ends in the call"])
+def test_an_import_past_a_frame_inside_another_is_still_named(tmp_path: Path, behind: int) -> None:
+    outer = _frame(1) + b"N0N0" + _CALL
+    content = b"\x80\x04" + _frame(len(outer) - behind) + outer
+
+    findings, ctx = _run(tmp_path, "model.pkl", content)
+
+    assert any(_IMPORT in line for line in _critical(findings)), findings
+    assert any("pickle with nested frames" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+def test_a_frame_that_ends_past_the_probed_bytes_is_read_on(tmp_path: Path) -> None:
+    """A legacy checkpoint read unbuffered goes on at the end of the outer frame."""
+    magic = pickle.dumps(0x1950A86A20F9469CFC6C, protocol=2)[2:-1]
+    honest = b"M\xe9\x03." + b"}." + b"N." + b"]."
+    outer = (_frame(len(magic)) + magic + b"." + honest).ljust(2 * _PROBE, b"\xff")
+    content = _frame(len(outer)) + outer + b"M\xe9\x03." + b"}." + _CALL
+
+    findings, ctx = _run(tmp_path, "weights.bin", content)
+
+    assert any("pickle with nested frames" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("filler", [b"\xff", b"\x93"], ids=["refused", "short of operands"])
+def test_a_frame_that_ends_past_the_probed_bytes_is_read_on_whatever_fills_it(
+    tmp_path: Path, filler: bytes
+) -> None:
+    """The bytes behind a STOP in the frame say nothing about the ones behind the frame."""
+    size = _PROBE + 1
+    content = b"N" + _frame(size) + b"K\x01.".ljust(size, filler) + _CALL
+    assert _second_load_reaches_find_class(content)
+
+    findings, _ctx = _run(tmp_path, "weights.bin", content)
+
+    _assert_flagged(findings)
+
+
+def test_a_later_frame_no_file_holds_does_not_clear_an_earlier_one(tmp_path: Path) -> None:
+    content = _nested(_frame(1) + b"N")[2:-2] + _frame(2**40) + _frame(1) + b"N."
+
+    findings, ctx = _run(tmp_path, "weights.bin", content)
+
+    assert any("pickle with nested frames" in s for s in _unscanned(findings)), findings
+    assert list(ctx.shortfalls())
+
+
+def test_a_frame_that_opens_where_another_ends_is_read_like_any_other(tmp_path: Path) -> None:
+    body = b"]."
+    content = b"\x80\x04" + _frame(len(_frame(0))) + _frame(len(body)) + body
+    for unpickler in (pickle.Unpickler, pickle._Unpickler):
+        assert unpickler(io.BytesIO(content)).load() == []
+
+    findings, ctx = _run(tmp_path, "model.pkl", content)
+
+    assert (findings, list(ctx.shortfalls())) == ([], [])
+
+
+def test_data_that_spells_a_frame_no_file_holds_stays_quiet(tmp_path: Path) -> None:
+    content = _frame(2**40) + _frame(20) + _frame(1) + b"N" + b"\xff" * 4096
+
+    findings, ctx = _run(tmp_path, "weights.bin", content)
+
+    assert (findings, list(ctx.shortfalls())) == ([], [])
 
 
 def _hand_zip(
@@ -1255,3 +1715,16 @@ def test_a_plain_zip_member_whose_headers_disagree_is_unscanned(tmp_path: Path) 
 
     assert _unscanned(findings), findings
     assert list(ctx.shortfalls())
+
+
+@pytest.mark.parametrize("fill", [b"](K\x01a", b"}(K\x01K\x02s"], ids=["append", "setitem"])
+def test_an_import_past_a_fill_across_a_mark_is_named_though_no_unpickler_reaches_it(
+    tmp_path: Path, fill: bytes
+) -> None:
+    """Both unpicklers refuse APPEND or SETITEM across a MARK; the model reads on past it."""
+    stream = _HEADER + fill + _CALL
+
+    findings, _ctx = _run(tmp_path, "model.pkl", stream)
+
+    assert not _reaches_find_class(stream)
+    _assert_flagged(findings)

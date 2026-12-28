@@ -11,6 +11,7 @@ only a run that could not be carried out raises, with a `VerificationError`.
 from the command line compose the same steps in the same order.
 """
 
+import contextlib
 import errno
 import hashlib
 import json
@@ -23,7 +24,7 @@ import weakref
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from urllib.error import URLError
 
 from guardana.core.budget import BudgetExhausted
@@ -80,6 +81,7 @@ from guardana.core.runner import (
     DEFAULT_ENDPOINT_CONCURRENCY,
     Runner,
     applicability_refusal,
+    empty_target,
     refuse_unmatched_includes,
     select_rules,
     target_failures,
@@ -96,9 +98,11 @@ from guardana.core.target import (
     examined_by_rules_only,
 )
 from guardana.core.target.adapter import HttpAdapterTransport
+from guardana.core.target.base import REQUESTED_CAPABILITIES
 from guardana.core.target.endpoint import EndpointTarget, secrets_sent_by
 from guardana.core.target.failure import FailureRemedies, describe_failure
 from guardana.core.target.recorded import RecordedTarget
+from guardana.core.target.scope import IGNORE_FILE, FileScope
 
 
 class VerificationError(Exception):
@@ -225,7 +229,7 @@ class Verification:
             _remove_earlier_exchanges(path, sidecar, None if partner else earlier, partner)
             return
         if partner is not None or (
-            sidecar.is_file() and not sidecar.is_symlink() and earlier is None
+            _is_file(sidecar) and not sidecar.is_symlink() and earlier is None
         ):
             whose = f"{partner} recorded" if partner else f"no run saved at {path} recorded"
             raise FileExistsError(
@@ -271,7 +275,7 @@ def _staged(destination: Path, data: bytes) -> Path:
 
 def _set_aside(path: Path) -> Path | None:
     """Rename the file or link at `path` to a name beside it and return that, or None."""
-    if not (path.is_file() or path.is_symlink()):
+    if not _is_file_or_link(path):
         return None
     aside = path.with_name(f".{path.name}.{secrets.token_hex(8)}.earlier")
     path.replace(aside)
@@ -297,7 +301,7 @@ def _remove_earlier_exchanges(
         warnings.warn(
             f"kept {sidecar}: it holds the exchanges {partner} recorded", UserWarning, stacklevel=3
         )
-    elif sidecar.is_file() or sidecar.is_symlink():
+    elif _is_file_or_link(sidecar):
         warnings.warn(
             f"kept {sidecar}: no run saved at {path} before this one recorded it, so it is "
             f"not an earlier run's exchanges",
@@ -315,6 +319,16 @@ def _digest_of(path: Path) -> str | None:
         return None
 
 
+def _is_file(path: Path) -> bool:
+    """Whether `path` is a regular file; False for a path that cannot be inspected."""
+    return os.path.isfile(path)  # noqa: PTH113 — never raises
+
+
+def _is_file_or_link(path: Path) -> bool:
+    """Whether a regular file or any link is at `path`; False when that cannot be told."""
+    return _is_file(path) or os.path.islink(path)  # noqa: PTH114 — never raises
+
+
 def recorded_by_partner(run: Path) -> Path | None:
     """Return the other saved run sharing `run`'s sidecar when it records exactly its bytes.
 
@@ -322,7 +336,7 @@ def recorded_by_partner(run: Path) -> Path | None:
     one of them recorded are never the other's to replace or remove.
     """
     partner = run.with_name(run.stem if run.suffix == ".json" else f"{run.name}.json")
-    if exchanges_path(partner) != exchanges_path(run) or not partner.is_file():
+    if exchanges_path(partner) != exchanges_path(run) or not _is_file(partner):
         return None
     try:
         if run.exists() and partner.samefile(run):
@@ -339,7 +353,7 @@ def exchanges_recorded_by(run: Path) -> str | None:
     a file's name never makes it a run's exchanges. None otherwise.
     """
     sidecar = exchanges_path(run)
-    if not (run.is_file() and sidecar.is_file()):
+    if not (_is_file(run) and _is_file(sidecar)):
         return None
     try:
         record = load_report(run).manifest.exchanges
@@ -366,7 +380,61 @@ def load_verification(path: Path) -> Verification:
 def exchanges_path(run: Path) -> Path:
     """Where the exchanges a run kept are written beside it: `run.json` → `run.exchanges.jsonl`."""
     stem = run.stem if run.suffix == ".json" else run.name
-    return run.with_name(f"{stem}.exchanges.jsonl")
+    return run.parent / f"{stem}.exchanges.jsonl"
+
+
+def _only_what_it_replaces(
+    target: Target, scope: FileScope | None, replaces: Path | None
+) -> tuple[CoverageShortfall, ...]:
+    """Return the shortfall of a target that holds no file but the report the run will replace.
+
+    The report an earlier run left is not something a deployment holds, so a scan that found
+    nothing else to read concluded nothing, exactly as the run that wrote it did.
+    """
+    if replaces is None or scope is None or empty_target(target, scope):
+        return ()
+    written = (replaces, exchanges_path(replaces))
+    if any(
+        PurePath(path).name != IGNORE_FILE and not _is_one_of(Path(path), written)
+        for path in scope.files
+    ):
+        return ()
+    return (
+        CoverageShortfall(
+            kind=ShortfallKind.EMPTY_TARGET,
+            name=target.ref,
+            detail=(
+                f"{target.ref} holds no file to scan but the report this run replaces — check "
+                f"the path, or the excludes that removed every other file"
+            ),
+        ),
+    )
+
+
+def _is_one_of(path: Path, others: Sequence[Path]) -> bool:
+    """Whether `path` is one of the files `others` name; False for one that cannot be compared."""
+    for other in others:
+        with contextlib.suppress(OSError, ValueError):
+            if path.samefile(other):
+                return True
+    return False
+
+
+def _subjects_named_as(result: ScanResult, ref: str, reference: str) -> ScanResult:
+    """Name the target in every assessment the way the manifest names it.
+
+    A rule records the target's own ref, which for a scanned tree is the path as given, while
+    the manifest names the tree relative to the checkout and spelled with `/`.
+    """
+    if ref == reference:
+        return result
+    return replace(
+        result,
+        assessments=tuple(
+            replace(a, subject_ref=reference) if a.subject_ref == ref else a
+            for a in result.assessments
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,7 +534,7 @@ class Verifier:
             self._prepared.append(registry)
         return self._prepared[0]
 
-    def scan(
+    def scan(  # noqa: PLR0913 — one keyword per fact the run records
         self,
         path: Path,
         *,
@@ -474,18 +542,25 @@ class Verifier:
         baseline: Baseline | None = None,
         source: RunSource | None = None,
         deployment: DeploymentRef | None = None,
+        replaces: Path | None = None,
     ) -> Verification:
         """Scan a file or directory with the artifact rules, as `guardana scan PATH` does.
 
         `relative_to` rewrites file paths in findings, observations and the listing
         relative to that directory, as the CLI does against its working directory; left
-        out, they stay as given. A path that does not exist raises `FileNotFoundError`:
-        a scan of a typo would find nothing and pass.
+        out, they stay where they are, a relative one spelled with `/`. A path that does
+        not exist raises `FileNotFoundError`: a scan of a typo would find nothing and pass.
+        One that cannot be inspected raises the `OSError` that says why.
+        `replaces` names the file this run's report will be written over. The rules read it
+        like any other, but a target that holds nothing else holds nothing to scan. Each name
+        the target lists is looked up from the working directory to tell that file.
         """
-        if not path.exists():
-            raise FileNotFoundError(f"{path} does not exist, so there is nothing to scan")
+        try:
+            path.stat()
+        except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
+            raise FileNotFoundError(f"{path} does not exist, so there is nothing to scan") from exc
         target = ArtifactTarget(path, excludes=self.profile.path_excludes)
-        reference = target.ref if relative_to is None else relativize(target.ref, relative_to)
+        reference = relativize(target.ref, relative_to)
         return self._verify(
             target,
             reference=reference,
@@ -493,9 +568,10 @@ class Verifier:
             baseline=baseline,
             source=source,
             deployment=deployment,
+            replaces=replaces,
         )
 
-    def run(
+    def run(  # noqa: PLR0913 — one keyword per fact the run records
         self,
         target: Target,
         *,
@@ -503,6 +579,7 @@ class Verifier:
         baseline: Baseline | None = None,
         source: RunSource | None = None,
         deployment: DeploymentRef | None = None,
+        replaces: Path | None = None,
     ) -> Verification:
         """Run every applicable rule against `target` and return what the run concluded.
 
@@ -510,13 +587,14 @@ class Verifier:
         when it can plant one. A trace target is refused with `UnsupportedTargetError`:
         its unreadable records and its contracts are read by `guardana analyze-trace`.
         `relative_to` rewrites file paths in what the run found, never the target's own
-        reference, which a third-party target owns. The caller owns the target, and
-        closes it. A target runs once: a second run, or one started while the first is
-        under way, raises `TargetReusedError`, because its meter and whatever it cached
-        would describe both runs. A run refused before anything was sent, over its
-        calibrations, a budget or its profile, leaves the target free; a target that
-        cannot be weakly referenced is checked by its meter alone. A `rules.include`
-        pattern that matches no registered rule raises `ProfileError` before any rule runs.
+        reference, which a third-party target owns. `replaces` means what it does in
+        `scan`. The caller owns the target, and closes it. A target runs once: a second
+        run, or one started while the first is under way, raises `TargetReusedError`,
+        because its meter and whatever it cached would describe both runs. A run refused
+        before anything was sent, over its calibrations, a budget or its profile, leaves
+        the target free; a target that cannot be weakly referenced is checked by its meter
+        alone. A `rules.include` pattern that matches no registered rule raises
+        `ProfileError` before any rule runs.
         """
         return self._verify(
             target,
@@ -525,6 +603,7 @@ class Verifier:
             baseline=baseline,
             source=source,
             deployment=deployment,
+            replaces=replaces,
         )
 
     def grade(
@@ -557,6 +636,7 @@ class Verifier:
         baseline: Baseline | None,
         source: RunSource | None,
         deployment: DeploymentRef | None,
+        replaces: Path | None,
     ) -> Verification:
         if target.kind is TargetKind.TRACE:
             raise UnsupportedTargetError(
@@ -598,6 +678,13 @@ class Verifier:
             _release(target)
             raise
         withheld = self._learned(target, withheld)
+        result = replace(
+            result,
+            coverage_shortfall=(
+                *result.coverage_shortfall,
+                *_only_what_it_replaces(target, result.scope, replaces),
+            ),
+        )
         return self._finish(
             registry,
             result,
@@ -614,8 +701,13 @@ class Verifier:
             deployment=deployment,
             kept=None if keeper is None or planned is None else (keeper, planned),
             fixtures=fixtures,
-            demanded=self.demanded_rules | demanded_by_fixtures(registry, target, fixtures),
-            unchecked=unchecked_fixtures(registry, target, fixtures),
+            demanded=self.demanded_rules
+            | demanded_by_fixtures(registry, target, fixtures)
+            | demanded_by_request(registry, target),
+            unchecked=(
+                *unchecked_fixtures(registry, target, fixtures),
+                *unchecked_requests(registry, target),
+            ),
             withheld=withheld,
         )
 
@@ -786,15 +878,14 @@ class Verifier:
         """
         stop_messages = target_failures(result)
         stopped = result.stopped_by
-        if relative_to is not None:
-            result = relativize_findings(result, relative_to)
+        result = _subjects_named_as(relativize_findings(result, relative_to), target.ref, reference)
         redactor = EvidenceRedactor(self.profile.privacy, secrets=withheld)
         try:
             result = redactor.redact_result(result)
         except RedactionBoundError as exc:
             raise _after_stop(exc, stopped) from exc
         if baseline is not None:
-            result = apply_baseline(result, baseline.active())
+            result = apply_baseline(result, baseline.active(), baseline.active_legacy())
         result = replace(
             result,
             coverage_shortfall=(
@@ -979,6 +1070,23 @@ def demanded_by_fixtures(
     )
 
 
+def demanded_by_request(registry: Registry, target: Target) -> frozenset[str]:
+    """Return the rules a target demands by declaring a capability the operator asked for.
+
+    Every registered rule that needs one of the `REQUESTED_CAPABILITIES` `target` declares is
+    demanded, whatever the profile selects, unless it says it has nothing to check on
+    `target`: asking for a check and then excluding it must not end as a pass.
+    """
+    asked = REQUESTED_CAPABILITIES & target.capabilities()
+    if not asked:
+        return frozenset()
+    return frozenset(
+        rule.meta.id
+        for rule in registry.rules()
+        if asked & rule.meta.required_capabilities and applicability_refusal(rule, target) is None
+    )
+
+
 def _declares_seeded_data(target: Target) -> bool:
     """Whether `target` says it holds seeded data, whoever built it."""
     return Capability.SEEDED_DATA in target.capabilities()
@@ -1007,6 +1115,32 @@ def unchecked_fixtures(
                 "none of it was verified"
             ),
         ),
+    )
+
+
+def unchecked_requests(registry: Registry, target: Target) -> tuple[CoverageShortfall, ...]:
+    """Return a shortfall for each check the operator asked for that no registered rule makes.
+
+    A target declares a requested capability only because its check was asked for, so a
+    registry with no rule to make it must not let the run end as though the check passed.
+    """
+    demanded = demanded_by_request(registry, target)
+    served = {
+        capability
+        for rule in registry.rules()
+        if rule.meta.id in demanded
+        for capability in rule.meta.required_capabilities
+    }
+    return tuple(
+        CoverageShortfall(
+            kind=ShortfallKind.DEMANDED_CHECK,
+            name=str(capability),
+            detail=(
+                f"the run asked for the {capability} check and no registered rule makes it, "
+                "so it was not made"
+            ),
+        )
+        for capability in sorted((REQUESTED_CAPABILITIES & target.capabilities()) - served)
     )
 
 

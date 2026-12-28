@@ -7,7 +7,9 @@ empty-database test cannot make — a forward migration that loses the rows the
 database already had.
 """
 
+import re
 import threading
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -24,6 +26,7 @@ from guardana.server.db.migrations import (
     read_state,
     roll_back,
 )
+from guardana.server.postgres_store import _PINNED_SOURCES, _UNPINNED_SOURCES
 from guardana.server.tenancy import create_organization, create_project
 
 _SHIPPED = load_migrations()
@@ -51,6 +54,36 @@ def test_every_shipped_migration_has_a_rollback() -> None:
     assert migrations
     for migration in migrations:
         assert migration.down.strip(), f"{migration.version} ships no down file"
+
+
+@pytest.mark.parametrize(
+    ("shipped", "missing"),
+    [
+        ([], "[1]"),
+        (["0001_a.up.sql", "0001_a.down.sql", "0003_c.up.sql", "0003_c.down.sql"], "[2]"),
+        (["0001_a.up.sql", "0001_a.down.sql", "0002_b.down.sql"], "[2]"),
+    ],
+    ids=["no files", "a gap", "only the rollback of the last one"],
+)
+def test_an_incomplete_migration_set_is_refused(
+    shipped: list[str], missing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "sql").mkdir()
+    for name in shipped:
+        (tmp_path / "sql" / name).write_text("select 1;", encoding="utf-8")
+    monkeypatch.setattr("guardana.server.db.migrations.files", lambda _package: tmp_path)
+
+    with pytest.raises(MigrationError, match=re.escape(f"does not ship migration(s) {missing}")):
+        load_migrations()
+
+
+def test_an_installation_without_the_migration_directory_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("guardana.server.db.migrations.files", lambda _package: tmp_path)
+
+    with pytest.raises(MigrationError, match="does not ship migration"):
+        load_migrations()
 
 
 def test_versions_are_contiguous_from_one() -> None:
@@ -553,6 +586,70 @@ def test_the_unpinned_read_index_survives_the_environment_one(connection: DbConn
     assert "submissions_project_environment_idx" in names
 
 
+_SOURCES_INDEX = "submissions_project_environment_source_idx"
+
+
+def _scanned_by(plan: object) -> set[str]:
+    """Every index a plan reads, or `"table"` for a node that scans the table itself."""
+    if isinstance(plan, list):
+        return set().union(*(_scanned_by(item) for item in plan))
+    if not isinstance(plan, dict):
+        return set()
+    node = plan.get("Node Type")
+    found = {"table"} if node in {"Seq Scan", "Bitmap Heap Scan"} else set()
+    if isinstance(plan.get("Index Name"), str):
+        found.add(plan["Index Name"])
+    return found.union(*(_scanned_by(value) for value in plan.values()))
+
+
+def _index_names(connection: DbConnection) -> set[str]:
+    with connection.cursor() as cursor:
+        cursor.execute("select indexname from pg_indexes where tablename = 'submissions'")
+        return {str(row[0]) for row in cursor.fetchall()}
+
+
+def test_the_source_index_leads_with_the_project_and_goes_with_its_rollback(
+    connection: DbConnection,
+) -> None:
+    apply_pending(connection)
+    with connection.cursor() as cursor:
+        cursor.execute("select indexdef from pg_indexes where indexname = %s", (_SOURCES_INDEX,))
+        row = cursor.fetchone()
+    assert row is not None
+    assert "(project_id, environment, source)" in str(row[0])
+
+    roll_back(connection, steps=1)
+
+    assert _SOURCES_INDEX not in _index_names(connection)
+    assert "submissions_project_source_idx" in _index_names(connection)
+
+
+@pytest.mark.parametrize(
+    ("environment", "index"),
+    [(None, "submissions_project_source_idx"), ("production", _SOURCES_INDEX)],
+)
+def test_each_step_of_a_source_listing_is_an_index_probe(
+    database_url: str, environment: str | None, index: str
+) -> None:
+    """The listing must cost what the sources do; a scan of the submissions would not."""
+    with psycopg.connect(database_url) as connection:
+        apply_pending(connection)
+        create_organization(connection, "acme", "Acme")
+        project = create_project(connection, "acme", "web", "Web").id
+    statement = _UNPINNED_SOURCES if environment is None else _PINNED_SOURCES
+
+    with psycopg.connect(database_url) as connection, connection.cursor() as cursor:
+        cursor.execute("set enable_seqscan = off")
+        cursor.execute(
+            f"explain (format json) {statement}",
+            {"project": project, "environment": environment, "limit": 10},
+        )
+        row = cursor.fetchone()
+    assert row is not None
+
+    assert _scanned_by(row[0]) == {index}
+
+
 _RUN_COLUMNS = frozenset(
     {
         "run_id",
@@ -703,4 +800,46 @@ def test_rolling_back_run_identity_per_environment_keeps_both_runs(
         row = cursor.fetchone()
     assert row is not None
     assert row[0] == 2
-    assert read_state(connection).pending == ()
+    assert 8 in {migration.version for migration in read_state(connection).applied}
+
+
+def test_the_content_digest_arrives_empty_so_a_stored_run_is_answered_as_not_compared(
+    connection: DbConnection,
+) -> None:
+    """A digest backfilled from the stored columns would not be the digest of what was sent."""
+    _apply_through(connection, 8)
+    create_organization(connection, "acme", "Acme")
+    project = create_project(connection, "acme", "web", "Web")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "insert into submissions (received_at, source, schema_version, project_id, run_id) "
+            "values (now(), 'before', 8, %s, 'run-1')",
+            (project.id,),
+        )
+    connection.commit()
+
+    apply_pending(connection)
+
+    with connection.cursor() as cursor:
+        cursor.execute("select source, run_id, content_digest from submissions")
+        assert cursor.fetchall() == [("before", "run-1", None)]
+
+
+def test_rolling_back_the_content_digest_keeps_the_submissions(connection: DbConnection) -> None:
+    apply_pending(connection)
+    create_organization(connection, "acme", "Acme")
+    project = create_project(connection, "acme", "web", "Web")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "insert into submissions (received_at, source, schema_version, project_id, run_id, "
+            "content_digest) values (now(), 'kept', 8, %s, 'run-1', 'v1:sha256:00')",
+            (project.id,),
+        )
+    connection.commit()
+
+    _roll_back_through(connection, 9)
+
+    with connection.cursor() as cursor:
+        cursor.execute("select source, run_id from submissions")
+        assert cursor.fetchall() == [("kept", "run-1")]
+    assert "content_digest" not in _columns(connection, "submissions")

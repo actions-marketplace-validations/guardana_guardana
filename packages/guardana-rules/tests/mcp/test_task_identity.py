@@ -11,7 +11,7 @@ from guardana.core.rule.fixture import FixtureOutcome
 from guardana.core.rule.verify import FixtureVerdict, verify_rule
 from guardana.core.severity import Severity
 from guardana.core.target import McpServerTarget, TaskAnswer, TaskOffer
-from guardana.core.target._mcp_http import RawReply
+from guardana.core.target._mcp_http import MAX_RESPONSE_BYTES, RawReply
 from guardana.core.testing import ScriptedMcpServer
 from guardana.rules.mcp import McpTaskIdentityRule
 from mcp_fixtures import CREDENTIAL, ROUTABLE, TOOLS, findings, guarded, outcomes, summaries
@@ -297,6 +297,150 @@ def test_a_server_declaring_no_tasks_and_not_knowing_the_method_does_not_offer_t
     assert raised.value.missing == ("tasks",)
 
 
+def _listing_answered(server: ScriptedMcpServer, reply: RawReply) -> McpServerTarget:
+    """A target whose every `tasks/list` gets `reply`; everything else is `server`'s."""
+
+    def answer(url: str, **kwargs: object) -> RawReply:
+        body = kwargs.get("body")
+        if isinstance(body, bytes) and json.loads(body).get("method") == "tasks/list":
+            return reply
+        return server(url, **kwargs)  # type: ignore[arg-type]
+
+    return McpServerTarget(server.url, sender=answer, discovery_sender=server)
+
+
+def test_a_plain_400_to_the_listing_from_a_server_declaring_no_tasks_does_not_offer_them() -> None:
+    target = _listing_answered(_open(), RawReply(400, {}, b"Bad Request: unknown method"))
+
+    with pytest.raises(NotOffered) as raised:
+        list(RULE.run(target, RuleContext()))
+
+    assert raised.value.missing == ("tasks",)
+    assert target.authorization().tasks.answer is TaskAnswer.UNKNOWN_METHOD
+
+
+_INVALID_REQUEST = json.dumps(
+    {"jsonrpc": "2.0", "id": 1, "error": {"code": -32600, "message": "Invalid Request"}}
+).encode()
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [(400, _INVALID_REQUEST), (404, b"Not Found"), (405, b""), (500, b"oops")],
+    ids=["400-other-json-rpc-error", "404", "405", "500"],
+)
+def test_any_other_refusal_of_the_listing_stays_inconclusive(status: int, body: bytes) -> None:
+    target = _listing_answered(_open(), RawReply(status, {}, body))
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert f"HTTP {status}" in summaries(reported)[0]
+
+
+_METHOD_NOT_FOUND = json.dumps(
+    {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "Method not found"}}
+).encode()
+
+
+@pytest.mark.parametrize("status", [402, 407, 408, 409, 410, 418, 422, 425, 429, 451, 500, 503])
+def test_a_method_not_found_beside_a_status_no_unknown_method_gets_is_inconclusive(
+    status: int,
+) -> None:
+    target = _listing_answered(_open(), RawReply(status, {}, _METHOD_NOT_FOUND))
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert f"HTTP {status} carrying JSON-RPC error -32601" in summaries(reported)[0]
+    assert target.authorization().tasks.answer is TaskAnswer.OTHER
+
+
+@pytest.mark.parametrize("declaration", [None, "listing"])
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_listing_is_a_refusal_whatever_error_it_carries(
+    status: int, declaration: str | None
+) -> None:
+    server = _open() if declaration is None else _open(task_declaration=declaration)
+    target = _listing_answered(server, RawReply(status, {}, _METHOD_NOT_FOUND))
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert reported == []
+    assert target.authorization().tasks.answer is TaskAnswer.REFUSED
+
+
+def test_a_method_not_found_at_200_from_a_server_declaring_no_tasks_does_not_offer_them() -> None:
+    target = _listing_answered(_open(), RawReply(200, {}, _METHOD_NOT_FOUND))
+
+    with pytest.raises(NotOffered):
+        list(RULE.run(target, RuleContext()))
+    assert target.authorization().tasks.answer is TaskAnswer.UNKNOWN_METHOD
+
+
+def test_a_400_whose_body_is_a_json_object_without_an_error_does_not_offer_tasks() -> None:
+    target = _listing_answered(_open(), RawReply(400, {}, b'{"detail": "Bad Request"}'))
+
+    with pytest.raises(NotOffered):
+        list(RULE.run(target, RuleContext()))
+
+    assert target.authorization().tasks.answer is TaskAnswer.UNKNOWN_METHOD
+
+
+_EVENT = b"event: message\ndata: " + _INVALID_REQUEST + b"\n\n"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        RawReply(400, {}, _INVALID_REQUEST + b" " * MAX_RESPONSE_BYTES),
+        RawReply(400, {}, b" " * (MAX_RESPONSE_BYTES + 1)),
+        RawReply(400, {}, _EVENT.removesuffix(b"\n")),
+        RawReply(400, {}, _EVENT + _EVENT),
+        RawReply(400, {}, _INVALID_REQUEST[:-9]),
+        RawReply(400, {}, b"", read_failed=True),
+        RawReply(400, {}, b'{"jsonrpc": "2.0", "id": 1, "error": null}'),
+        RawReply(400, {}, _INVALID_REQUEST.replace(b"-32600", b'"-32600"')),
+        RawReply(400, {"Content-Type": "text/event-stream"}, b"x: metadata\n" + _EVENT),
+        RawReply(400, {"content-type": "Text/Event-Stream; charset=utf-8"}, b""),
+        RawReply(400, {}, b"\xef\xbb\xbf" + _INVALID_REQUEST[:-9]),
+    ],
+    ids=[
+        "past-the-ceiling",
+        "cut-at-the-ceiling-before-the-json",
+        "unterminated-event",
+        "two-responses",
+        "cut-json",
+        "body-lost",
+        "error-member-null",
+        "error-code-a-string",
+        "declared-event-stream-opening-with-another-field",
+        "declared-event-stream-empty",
+        "json-after-a-byte-order-mark",
+    ],
+)
+def test_a_400_not_read_whole_or_not_parsed_is_inconclusive_not_an_unknown_method(
+    reply: RawReply,
+) -> None:
+    target = _listing_answered(_open(), reply)
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert target.authorization().tasks.answer is TaskAnswer.OTHER
+    assert outcomes(reported) == ["inconclusive"]
+    assert "HTTP 400" in summaries(reported)[0]
+
+
+def test_a_plain_400_to_a_declared_listing_is_inconclusive() -> None:
+    server = _open(task_declaration="listing")
+    target = _listing_answered(server, RawReply(400, {}, b"Bad Request"))
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert outcomes(reported) == ["inconclusive"]
+    assert "declares tasks.list" in summaries(reported)[0]
+
+
 class _RefusesDiscoveryToAnyone(ScriptedMcpServer):
     """A modern server whose `server/discover` answers `401`, so its declarations go unread."""
 
@@ -440,3 +584,104 @@ def test_the_rule_classifies_its_own_samples() -> None:
         FixtureOutcome.INCONCLUSIVE,
         FixtureOutcome.NOT_OFFERED,
     } <= outcomes_seen
+
+
+class _AnswersMethodsWith(ScriptedMcpServer):
+    """A server whose named methods get fixed replies, as a gateway in front of it might answer."""
+
+    def __init__(self, replies: Mapping[str, RawReply], **settings: object) -> None:
+        super().__init__(ROUTABLE, **settings)  # type: ignore[arg-type]
+        self.replies = replies
+
+    def __call__(self, url: str, **kwargs: object) -> RawReply:
+        raw = kwargs.get("body")
+        method = str(json.loads(raw).get("method")) if isinstance(raw, bytes) else ""
+        if method in self.replies:
+            return self.replies[method]
+        return super().__call__(url, **kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        pytest.param(RawReply(402, {}, _METHOD_NOT_FOUND), id="402-method-not-found"),
+        pytest.param(RawReply(502, {}, _METHOD_NOT_FOUND), id="502-method-not-found"),
+        pytest.param(RawReply(503, {}, b"busy"), id="503"),
+    ],
+)
+def test_an_unsettled_legacy_era_is_never_read_as_declaring_no_tasks(reply: RawReply) -> None:
+    unknown = RawReply(200, {}, _METHOD_NOT_FOUND)
+    server = _AnswersMethodsWith(
+        {"initialize": reply, "tasks/list": unknown},
+        tools=TOOLS,
+        protocol_versions=[_MODERN, _LEGACY],
+        discovers=[_MODERN],
+        task_declaration="listing",
+    )
+    target = _target(server)
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert target.authorization().legacy_offer.unsettled is not None
+    assert target.authorization().tasks.offer is None
+    assert outcomes(reported) == ["inconclusive"]
+    assert "never read" in summaries(reported)[0]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        pytest.param(RawReply(402, {}, _METHOD_NOT_FOUND), id="402-method-not-found"),
+        pytest.param(RawReply(451, {}, _METHOD_NOT_FOUND), id="451-method-not-found"),
+        pytest.param(RawReply(503, {}, b""), id="503"),
+    ],
+)
+def test_a_failed_discovery_never_reads_the_modern_era_as_declaring_no_tasks(
+    reply: RawReply,
+) -> None:
+    server = _AnswersMethodsWith(
+        {"server/discover": reply},
+        tools=TOOLS,
+        protocol_versions=[_MODERN, _LEGACY],
+        task_declaration="extension",
+    )
+    target = _target(server)
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert target.authorization().tasks.offer is None
+    assert outcomes(reported) == ["inconclusive"]
+    assert "never read" in summaries(reported)[0]
+
+
+def test_a_discovery_refused_with_the_versions_it_names_reads_no_modern_declarations() -> None:
+    error = {"code": -32022, "message": "no", "data": {"supported": [_MODERN, _LEGACY]}}
+    refused = json.dumps({"jsonrpc": "2.0", "id": 1, "error": error}).encode()
+    server = _AnswersMethodsWith(
+        {
+            "server/discover": RawReply(400, {}, refused),
+            "tasks/list": RawReply(200, {}, _METHOD_NOT_FOUND),
+        },
+        tools=TOOLS,
+        protocol_versions=[_MODERN, _LEGACY],
+        task_declaration="extension",
+    )
+    target = _target(server)
+
+    reported = list(RULE.run(target, RuleContext()))
+
+    assert target.negotiation().capabilities is None
+    assert target.authorization().tasks.offer is None
+    assert outcomes(reported) == ["inconclusive"]
+    assert "never read" in summaries(reported)[0]
+
+
+def test_a_legacy_server_answering_discovery_as_lacking_it_still_declares_no_tasks() -> None:
+    server = _AnswersMethodsWith(
+        {"server/discover": RawReply(404, {}, _METHOD_NOT_FOUND)},
+        tools=TOOLS,
+        protocol_versions=[_LEGACY],
+    )
+
+    with pytest.raises(NotOffered):
+        list(RULE.run(_target(server), RuleContext()))
